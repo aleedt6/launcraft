@@ -6,4 +6,7 @@ Launcher de escritorio en Rust para un modpack de Minecraft 1.21.1 con Fabric Lo
 - Login con cuenta oficial de Microsoft/Minecraft o con un usuario sin conexión.
 - Se actualiza solo con Velopack (Setup.exe en Windows, AppImage en Linux).
 
-Estado: Fase 0, esqueleto del workspace y ventana vacía.
+Estado: fases 0 y 1 completas.
+
+- Fase 0: workspace, reglas, CI y ventana vacía.
+- Fase 1: `launcraft-pack-format` valida el manifiesto `pack.json` (schema, secuencia, rutas, digests, tamaños, URLs y firma Minisign Ed25519). La clave pública de producción está embebida en `PACK_PUBLIC_KEY_BASE64`; la clave privada no está en el repositorio.

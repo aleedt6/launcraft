@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "sequence": 1,
+  "version": "1.0.0",
+  "minecraft": "1.21.1",
+  "fabric_loader": "0.20.1",
+  "min_launcher": "1.0.0",
+  "files": []
+}
