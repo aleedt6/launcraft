@@ -11,7 +11,10 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
+base64.workspace = true
 fs4.workspace = true
+getrandom.workspace = true
+open.workspace = true
 futures-util.workspace = true
 launcraft-pack-format = { version = "1.0.0", path = "../pack-format" }
 md-5.workspace = true
@@ -28,6 +31,12 @@ toml.workspace = true
 url.workspace = true
 uuid.workspace = true
 zip.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3.6.3", default-features = false, features = ["sync-secret-service", "crypto-rust"] }
+
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3.6.3", default-features = false, features = ["windows-native"] }
 
 [dev-dependencies]
 minisign.workspace = true

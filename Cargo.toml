@@ -36,6 +36,9 @@ uuid = "1.30.0"
 sha2 = "0.11.3"
 clap = { version = "4.5", features = ["derive"] }
 zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+base64 = "0.23.1"
+getrandom = "0.4.4"
+open = "5.4.5"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

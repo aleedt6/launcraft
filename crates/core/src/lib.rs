@@ -1,5 +1,6 @@
 //! Launcher logic for Launcraft, independent from the user interface.
 
+mod auth;
 mod download;
 mod endpoints;
 mod env;
@@ -22,6 +23,10 @@ mod sync_state;
 #[cfg(test)]
 mod sync_tests;
 
+pub use auth::{
+    AuthEndpoints, AuthError, BrowserOpener, MICROSOFT_SCOPE, MemoryTokenStore, MicrosoftAuth,
+    SystemBrowser, SystemTokenStore, TokenStore,
+};
 pub use endpoints::Endpoints;
 pub use env::{EnvCleanup, sanitize_appimage_env};
 pub use error::CoreError;

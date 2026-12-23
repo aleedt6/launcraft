@@ -54,6 +54,7 @@ pub enum Action {
 }
 
 struct Route {
+    status: u16,
     body: Vec<u8>,
     actions: VecDeque<Action>,
 }
@@ -62,6 +63,7 @@ struct Route {
 struct State {
     routes: HashMap<String, Route>,
     log: Vec<(String, Option<String>)>,
+    bodies: Vec<(String, String)>,
 }
 
 #[derive(Clone)]
@@ -114,10 +116,34 @@ impl FakeServer {
         guard.routes.insert(
             path.to_owned(),
             Route {
+                status: 200,
                 body: body.into(),
                 actions: VecDeque::new(),
             },
         );
+    }
+
+    pub fn route_status(&self, path: &str, status: u16, body: impl Into<Vec<u8>>) {
+        let mut guard = self.state.lock().expect("state");
+        guard.routes.insert(
+            path.to_owned(),
+            Route {
+                status,
+                body: body.into(),
+                actions: VecDeque::new(),
+            },
+        );
+    }
+
+    /// Body of the most recent request received at a path.
+    pub fn body_for(&self, path: &str) -> Option<String> {
+        let guard = self.state.lock().expect("state");
+        guard
+            .bodies
+            .iter()
+            .rev()
+            .find(|(seen, _)| seen == path)
+            .map(|(_, body)| body.clone())
     }
 
     pub fn push_actions(&self, path: &str, actions: impl IntoIterator<Item = Action>) {
@@ -146,12 +172,14 @@ impl FakeServer {
     }
 
     pub fn clear_log(&self) {
-        self.state.lock().expect("state").log.clear();
+        let mut guard = self.state.lock().expect("state");
+        guard.log.clear();
+        guard.bodies.clear();
     }
 }
 
 async fn handle(mut stream: tokio::net::TcpStream, state: Arc<Mutex<State>>) {
-    let Some(head) = read_head(&mut stream).await else {
+    let Some((head, request_body)) = read_request(&mut stream).await else {
         return;
     };
     let mut lines = head.split("\r\n");
@@ -171,12 +199,16 @@ async fn handle(mut stream: tokio::net::TcpStream, state: Arc<Mutex<State>>) {
     let found = {
         let mut guard = state.lock().expect("state");
         guard.log.push((path.clone(), requested));
+        guard.bodies.push((
+            path.clone(),
+            String::from_utf8_lossy(&request_body).into_owned(),
+        ));
         guard.routes.get_mut(&path).map(|route| {
             let action = route.actions.pop_front().unwrap_or(Action::Ok);
-            (action, route.body.clone())
+            (action, route.body.clone(), route.status)
         })
     };
-    let Some((action, body)) = found else {
+    let Some((action, body, status)) = found else {
         let _ = stream
             .write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
             .await;
@@ -207,8 +239,18 @@ async fn handle(mut stream: tokio::net::TcpStream, state: Arc<Mutex<State>>) {
                 .await;
         }
         Action::Ok => {
+            let reason = match status {
+                200 => "OK",
+                201 => "Created",
+                400 => "Bad Request",
+                401 => "Unauthorized",
+                403 => "Forbidden",
+                404 => "Not Found",
+                422 => "Unprocessable Entity",
+                _ => "Status",
+            };
             let head = format!(
-                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                "HTTP/1.1 {status} {reason}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                 body.len()
             );
             let _ = stream.write_all(head.as_bytes()).await;
@@ -228,10 +270,10 @@ async fn handle(mut stream: tokio::net::TcpStream, state: Arc<Mutex<State>>) {
     let _ = stream.shutdown().await;
 }
 
-async fn read_head(stream: &mut tokio::net::TcpStream) -> Option<String> {
-    let mut buffer = vec![0u8; 8192];
+async fn read_request(stream: &mut tokio::net::TcpStream) -> Option<(String, Vec<u8>)> {
+    let mut buffer = vec![0u8; 16384];
     let mut read = 0;
-    loop {
+    let header_end = loop {
         if read == buffer.len() {
             return None;
         }
@@ -244,9 +286,24 @@ async fn read_head(stream: &mut tokio::net::TcpStream) -> Option<String> {
             .windows(4)
             .position(|window| window == b"\r\n\r\n")
         {
-            return Some(String::from_utf8_lossy(&buffer[..position + 4]).to_string());
+            break position + 4;
         }
+    };
+    let head = String::from_utf8_lossy(&buffer[..header_end]).to_string();
+    let content_length = head
+        .lines()
+        .filter_map(|line| line.split_once(':'))
+        .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+        .and_then(|(_, value)| value.trim().parse::<usize>().ok())
+        .unwrap_or(0);
+    let mut body = buffer[header_end..read].to_vec();
+    if body.len() < content_length {
+        let mut rest = vec![0u8; content_length - body.len()];
+        stream.read_exact(&mut rest).await.ok()?;
+        body.extend_from_slice(&rest);
     }
+    body.truncate(content_length);
+    Some((head, body))
 }
 
 pub struct Entry {

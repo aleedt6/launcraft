@@ -2,6 +2,8 @@ use std::path::PathBuf;
 
 use thiserror::Error;
 
+use crate::auth::AuthError;
+
 /// Errors produced while installing or launching the game.
 #[derive(Debug, Error)]
 pub enum CoreError {
@@ -94,6 +96,8 @@ pub enum CoreError {
     UnsupportedStateSchema(u32),
     #[error("invalid sync state: {0}")]
     SyncState(String),
+    #[error("account error: {0}")]
+    Auth(#[from] AuthError),
 }
 pub(crate) trait IoResultExt<T> {
     fn at(self, path: &std::path::Path) -> Result<T, CoreError>;
