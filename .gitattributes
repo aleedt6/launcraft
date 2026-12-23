@@ -1,0 +1,2 @@
+# Signed fixtures must keep their exact bytes on every platform.
+crates/pack-format/tests/fixtures/* -text
