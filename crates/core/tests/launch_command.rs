@@ -27,11 +27,13 @@ fn assert_jvm_arguments(spec: &LaunchSpec, paths: &Paths) {
     let cp_index = spec.args.iter().position(|arg| arg == "-cp").expect("-cp");
     let expected_classpath = format!(
         "{}:{}:{}",
-        runtime
-            .join("libraries/com/example/alpha/1.0/alpha-1.0.jar")
+        paths
+            .libraries_dir()
+            .join("com/example/alpha/1.0/alpha-1.0.jar")
             .display(),
-        runtime
-            .join("libraries/org/ow2/asm/asm/9.10.1/asm-9.10.1.jar")
+        paths
+            .libraries_dir()
+            .join("org/ow2/asm/asm/9.10.1/asm-9.10.1.jar")
             .display(),
         runtime.join("versions/1.21.1/1.21.1.jar").display()
     );

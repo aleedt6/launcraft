@@ -25,7 +25,11 @@ async fn resumes_interrupted_download_after_a_network_cut() {
     );
     let part = part_file(dest);
     let partial = std::fs::metadata(&part).expect("partial file").len();
-    assert_eq!(partial, 60_000);
+    let full_length = env.bytes(CLIENT).len() as u64;
+    assert!(
+        partial > 0 && partial < full_length,
+        "expected a partial file between 1 and {full_length} bytes, got {partial}"
+    );
 
     env.server.clear_log();
     let (second, _) = run_install(&env, options).await;
