@@ -45,12 +45,12 @@ GITHUB_TOKEN="$(gh auth token)" packctl publish 1.1.0 --repo aleedt6/launcraft-p
 ```
 
 - `--dir <carpeta>` (global) elige el proyecto; por defecto es el directorio actual.
-- Clave de firma: `--key <ruta>` o `LAUNCRAFT_PACK_KEY`; por defecto `~/.config/launcraft/keys/pack-signing.key` en Linux y `%APPDATA%\\Launcraft\\keys\\pack-signing.key` en Windows. **Hacé copia de respaldo de esa clave privada.**
+- Clave de firma: `--key <ruta>` o `LAUNCRAFT_PACK_KEY`; por defecto `~/.config/launcraft/keys/pack-signing.key` en Linux y `%APPDATA%\Launcraft\keys\pack-signing.key` en Windows. **Hacé copia de respaldo de esa clave privada.**
 - `publish <version>` valida, arma `pack.json`, lo firma, crea la release en borrador, sube `pack.json`, `pack.json.minisig` y los jars locales, la hace pública y recién entonces incrementa `sequence` en `pack.toml`. Si algo falla, borra el borrador.
 
 ## Datos del jugador
 
-- Windows: `%APPDATA%\\Launcraft`
+- Windows: `%APPDATA%\Launcraft`
 - Linux: `~/.local/share/launcraft`
 - Cualquier sistema: `LAUNCRAFT_DATA_DIR` lo sobrescribe (tests y desarrollo).
 
