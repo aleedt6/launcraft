@@ -9,6 +9,7 @@ use launcraft_core::{InstalledState, Paths, SyncOptions, SyncStatus, TrustedKey,
 use sha2::{Digest, Sha512};
 
 fn sha512_file(path: &std::path::Path) -> String {
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
     let mut file = std::fs::File::open(path).expect("open installed file");
     let mut hasher = Sha512::new();
     let mut buffer = vec![0u8; 64 * 1024];
@@ -19,7 +20,6 @@ fn sha512_file(path: &std::path::Path) -> String {
         }
         hasher.update(&buffer[..read]);
     }
-    const DIGITS: &[u8; 16] = b"0123456789abcdef";
     let digest = hasher.finalize();
     let mut out = String::with_capacity(digest.len() * 2);
     for byte in digest {
