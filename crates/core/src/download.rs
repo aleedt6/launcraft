@@ -61,6 +61,7 @@ impl<'a> DownloadEngine<'a> {
         let mut pending = Vec::new();
         for task in tasks {
             if file_matches(&task.dest, &task.sha1, task.size).await? {
+                #[cfg(unix)]
                 if task.executable {
                     make_executable(&task.dest)?;
                 }
@@ -149,6 +150,7 @@ impl<'a> DownloadEngine<'a> {
         }
         verify_part(&part, &task.sha1).await?;
         install_part(&part, &task.dest).await?;
+        #[cfg(unix)]
         if task.executable {
             make_executable(&task.dest).map_err(AttemptFailure::fatal)?;
         }
@@ -391,9 +393,4 @@ fn make_executable(path: &Path) -> Result<(), CoreError> {
     use std::os::unix::fs::PermissionsExt;
 
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).at(path)
-}
-
-#[cfg(not(unix))]
-fn make_executable(_path: &Path) -> Result<(), CoreError> {
-    Ok(())
 }

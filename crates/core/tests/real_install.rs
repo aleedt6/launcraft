@@ -1,6 +1,6 @@
 //! End-to-end check against the real Mojang, Fabric and Java servers.
 //!
-//! Run with: cargo test -p launcraft-core --test real_install -- --ignored --nocapture
+//! Run with: `cargo test -p launcraft-core --test real_install -- --ignored --nocapture`
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
@@ -11,8 +11,7 @@ use launcraft_core::{Endpoints, GameTarget, InstallOptions, Installer, Paths};
 #[ignore = "downloads about 1 GB from Mojang, Fabric and Java servers"]
 async fn installs_real_minecraft_fabric_and_java() {
     let paths = std::env::var_os("LAUNCRAFT_DATA_DIR")
-        .map(Paths::new)
-        .unwrap_or_else(|| Paths::user().expect("user data directory"));
+        .map_or_else(|| Paths::user().expect("user data directory"), Paths::new);
     println!("data dir: {}", paths.data_dir().display());
     let installer = Installer::new(
         paths.clone(),
