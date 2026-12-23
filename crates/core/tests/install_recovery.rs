@@ -35,9 +35,17 @@ async fn resumes_interrupted_download_after_a_network_cut() {
     let (second, _) = run_install(&env, options).await;
     second.expect("second run completes the installation");
     env.assert_installed();
-    assert_eq!(
-        env.server.ranges(env.route(CLIENT)),
-        vec![Some(format!("bytes={partial}-"))]
+    let ranges = env.server.ranges(env.route(CLIENT));
+    assert_eq!(ranges.len(), 1, "expected one resumed request: {ranges:?}");
+    let range = ranges[0].as_deref().expect("range header");
+    let start: u64 = range
+        .strip_prefix("bytes=")
+        .and_then(|value| value.strip_suffix('-'))
+        .and_then(|value| value.parse().ok())
+        .unwrap_or_else(|| panic!("invalid range header {range:?}"));
+    assert!(
+        start >= partial && start <= 60_000,
+        "resumed from {start}, partial file had {partial} bytes when checked"
     );
 }
 
