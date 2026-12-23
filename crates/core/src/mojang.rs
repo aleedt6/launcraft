@@ -18,6 +18,10 @@ pub struct VersionSummary {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct VersionJson {
+    #[serde(rename = "type", default = "default_version_type")]
+    pub version_type: String,
+    #[serde(default)]
+    pub arguments: Arguments,
     pub libraries: Vec<Library>,
     pub downloads: VersionDownloads,
     #[serde(rename = "assetIndex")]
@@ -25,6 +29,37 @@ pub struct VersionJson {
     #[serde(rename = "javaVersion")]
     pub java_version: JavaVersion,
     pub logging: Option<Logging>,
+}
+
+fn default_version_type() -> String {
+    "release".to_owned()
+}
+
+/// Game and JVM arguments from a version JSON or a Fabric profile.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Arguments {
+    #[serde(default)]
+    pub game: Vec<Argument>,
+    #[serde(default)]
+    pub jvm: Vec<Argument>,
+}
+
+/// A plain argument or one guarded by Mojang rules.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(untagged)]
+pub enum Argument {
+    Plain(String),
+    Conditional {
+        rules: Vec<Rule>,
+        value: ArgumentValue,
+    },
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(untagged)]
+pub enum ArgumentValue {
+    One(String),
+    Many(Vec<String>),
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -59,6 +94,7 @@ pub struct Logging {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct LoggingClient {
+    pub argument: String,
     pub file: LoggingFile,
 }
 
@@ -89,6 +125,8 @@ pub struct FabricProfile {
     pub inherits_from: String,
     #[serde(rename = "mainClass")]
     pub main_class: String,
+    #[serde(default)]
+    pub arguments: Arguments,
     #[serde(default)]
     pub libraries: Vec<FabricLibrary>,
 }

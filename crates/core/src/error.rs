@@ -63,6 +63,29 @@ pub enum CoreError {
     FabricMismatch { expected: String, found: String },
     #[error("Java runtime manifest entry \"{0}\" is incomplete")]
     IncompleteJavaFile(String),
+    #[error("settings file {path} is invalid: {message}")]
+    Settings { path: PathBuf, message: String },
+    #[error("invalid memory setting: {requested_mb} MiB requested with {total_ram_mb} MiB of RAM")]
+    InvalidMemory {
+        requested_mb: u32,
+        total_ram_mb: u64,
+    },
+    #[error("invalid offline username \"{0}\": use 3 to 16 letters, numbers or underscores")]
+    InvalidUsername(String),
+    #[error("the game is already running in this instance (pid {pid:?})")]
+    AlreadyRunning { pid: Option<u32> },
+    #[error(
+        "the game exited with code {code:?}; game log: {game_log}; launcher log: {launcher_log}"
+    )]
+    GameCrashed {
+        code: Option<i32>,
+        game_log: PathBuf,
+        launcher_log: PathBuf,
+    },
+    #[error("unknown launch placeholder \"${name}\"")]
+    UnknownPlaceholder { name: String },
+    #[error("path is not valid UTF-8: {0}")]
+    NonUtf8Path(PathBuf),
 }
 pub(crate) trait IoResultExt<T> {
     fn at(self, path: &std::path::Path) -> Result<T, CoreError>;

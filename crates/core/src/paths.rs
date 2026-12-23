@@ -78,4 +78,28 @@ impl Paths {
     pub fn install_record(&self) -> PathBuf {
         self.runtime_dir().join("install.json")
     }
+
+    pub fn settings_file(&self) -> PathBuf {
+        self.data_dir.join("settings.toml")
+    }
+
+    pub fn natives_dir(&self) -> PathBuf {
+        self.runtime_dir().join("natives")
+    }
+
+    pub fn runtime_logs_dir(&self) -> PathBuf {
+        self.runtime_dir().join("logs")
+    }
+
+    pub fn launcher_log(&self) -> PathBuf {
+        self.runtime_logs_dir().join("launcher.log")
+    }
+
+    pub fn game_log(&self) -> PathBuf {
+        self.instance_dir().join("logs").join("latest.log")
+    }
+
+    pub fn instance_lock(&self) -> PathBuf {
+        self.runtime_dir().join("instance.lock")
+    }
 }

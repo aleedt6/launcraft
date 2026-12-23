@@ -1,5 +1,7 @@
 #![allow(dead_code)]
 
+pub mod launch;
+
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
