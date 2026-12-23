@@ -102,4 +102,24 @@ impl Paths {
     pub fn instance_lock(&self) -> PathBuf {
         self.runtime_dir().join("instance.lock")
     }
+
+    pub fn installed_record(&self) -> PathBuf {
+        self.data_dir.join("installed.json")
+    }
+
+    pub fn sync_journal(&self) -> PathBuf {
+        self.data_dir.join("sync-journal.json")
+    }
+
+    pub fn staging_dir(&self) -> PathBuf {
+        self.data_dir.join("staging")
+    }
+
+    pub fn rollback_dir(&self) -> PathBuf {
+        self.data_dir.join("rollback")
+    }
+
+    pub fn backup_dir(&self) -> PathBuf {
+        self.instance_dir().join("respaldo")
+    }
 }

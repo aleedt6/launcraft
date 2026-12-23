@@ -86,6 +86,14 @@ pub enum CoreError {
     UnknownPlaceholder { name: String },
     #[error("path is not valid UTF-8: {0}")]
     NonUtf8Path(PathBuf),
+    #[error("modpack manifest error: {0}")]
+    Manifest(#[from] launcraft_pack_format::PackError),
+    #[error("the modpack requires launcher {required} or newer (current {current})")]
+    LauncherTooOld { required: String, current: String },
+    #[error("unsupported installed state schema {0}")]
+    UnsupportedStateSchema(u32),
+    #[error("invalid sync state: {0}")]
+    SyncState(String),
 }
 pub(crate) trait IoResultExt<T> {
     fn at(self, path: &std::path::Path) -> Result<T, CoreError>;

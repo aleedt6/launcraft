@@ -8,7 +8,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "1.0.0"
 edition = "2024"
 rust-version = "1.100.1"
 license = "MIT"
@@ -35,6 +35,7 @@ toml = "1.2.3"
 uuid = "1.30.0"
 sha2 = "0.11.3"
 clap = { version = "4.5", features = ["derive"] }
+zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

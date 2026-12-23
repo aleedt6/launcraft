@@ -17,20 +17,20 @@ pub(crate) struct DownloadEngine<'a> {
     concurrency: usize,
 }
 
-struct AttemptFailure {
-    retryable: bool,
-    error: CoreError,
+pub(crate) struct AttemptFailure {
+    pub(crate) retryable: bool,
+    pub(crate) error: CoreError,
 }
 
 impl AttemptFailure {
-    fn retryable(error: CoreError) -> Self {
+    pub(crate) fn retryable(error: CoreError) -> Self {
         Self {
             retryable: true,
             error,
         }
     }
 
-    fn fatal(error: CoreError) -> Self {
+    pub(crate) fn fatal(error: CoreError) -> Self {
         Self {
             retryable: false,
             error,

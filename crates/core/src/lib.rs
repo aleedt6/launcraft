@@ -14,6 +14,13 @@ mod platform;
 mod resolve;
 mod session;
 mod settings;
+mod sync;
+mod sync_download;
+mod sync_plan;
+mod sync_state;
+
+#[cfg(test)]
+mod sync_tests;
 
 pub use endpoints::Endpoints;
 pub use env::{EnvCleanup, sanitize_appimage_env};
@@ -23,7 +30,12 @@ pub use install::{
     InstalledGame, Installer, LibraryEntry, Stage,
 };
 pub use launch::{LaunchOptions, LaunchSpec, RunningGame, launch, prepare_launch};
+pub use launcraft_pack_format::TrustedKey;
 pub use paths::{APP_NAME, Paths};
 pub use platform::{Arch, Os, Platform};
 pub use session::{Session, UserType, offline_uuid};
 pub use settings::{MemorySettings, Settings, automatic_memory_mb, max_memory_mb};
+pub use sync::{
+    LAUNCHER_VERSION, PACK_MANIFEST_URL, SyncOptions, SyncReport, SyncStatus, sync_modpack,
+};
+pub use sync_state::{InstalledFile, InstalledState};

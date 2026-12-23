@@ -6,13 +6,14 @@ Launcher de escritorio en Rust para un modpack de Minecraft 1.21.1 con Fabric Lo
 - Login con cuenta oficial de Microsoft/Minecraft o con un usuario sin conexión.
 - Se actualiza solo con Velopack (Setup.exe en Windows, AppImage en Linux).
 
-Estado: fases 0, 1, 2, 3 y 4 completas.
+Estado: fases 0, 1, 2, 3, 4 y 5 completas.
 
 - **Fase 0**: workspace, reglas, CI y ventana vacía.
 - **Fase 1**: `launcraft-pack-format` valida el manifiesto `pack.json` (schema, secuencia, rutas, digests, tamaños, URLs y firma Minisign Ed25519). La clave pública de producción está embebida en `PACK_PUBLIC_KEY_BASE64`; la clave privada no está en el repositorio.
 - **Fase 2**: `launcraft-core` instala Minecraft 1.21.1, Fabric Loader 0.20.1, Java 21 (`java-runtime-delta`), cliente, librerías y recursos oficiales. Descarga en paralelo, verifica SHA-1, reanuda archivos cortados, repara archivos dañados, no redescarga nada en la segunda ejecución y comprueba el espacio libre antes de empezar.
 - **Fase 3**: `launcraft-core` arma la línea de comandos desde los argumentos oficiales de Mojang y de Fabric, elige la RAM automáticamente (2 GB hasta 6 GiB, 3 GB hasta equipos de 16 GB, 4 GB desde 16 GB) o respeta `max_mb` en `settings.toml`, limpia las variables de AppImage en Linux, impide dos partidas a la vez en la misma instancia y reporta cierres con error junto a las rutas del log del juego y del log del launcher.
 - **Fase 4**: `launcraft-packctl` (binario `packctl`) gestiona el modpack: importa una instancia de la app de Modrinth, agrega mods de Modrinth con sus dependencias obligatorias, agrega jars locales, quita mods, muestra y aplica actualizaciones, valida `pack.toml`/`pack.lock.json` y publica releases firmadas en GitHub (borrador, subida de assets y recién entonces público).
+- **Fase 5**: `launcraft-core` sincroniza el modpack: lee `pack.json` + `pack.json.minisig` de `releases/latest/download`, verifica la firma con la clave de producción, compara con `installed.json`, descarga a `staging/` verificando tamaño y SHA-512, y aplica los cambios con un diario que se deshace solo si hubo un corte. Respeta los archivos del jugador (los mods propios no se tocan; si uno ocupa el nombre de un archivo del pack se mueve a `instance/respaldo/`), avisa si un mod propio repite el id de uno del pack, aplica `enforce`/`once`, repara archivos dañados o faltantes, y si no hay red, la firma es inválida, la secuencia es más vieja o el pack exige un launcher más nuevo, deja intacta la versión instalada y lo informa.
 
 ## El modpack
 
@@ -58,6 +59,8 @@ Dentro:
 
 - `instance/`: carpeta del juego que ve el jugador (`mods`, `config`, `saves`, `options.txt`, `logs/latest.log`).
 - `runtime/`: archivos administrados (`libraries`, `assets`, `versions`, `java`, `natives`, `logging`, `logs/launcher.log` e `install.json`).
+- `instance/respaldo/`: copias de archivos del jugador que ocupaban el nombre de un archivo del modpack.
+- `installed.json`: archivos que instaló el launcher (`enforce`/`once`), secuencia y versión aplicadas. `sync-journal.json`, `staging/` y `rollback/` son transitorios de una actualización.
 - `settings.toml`: configuración opcional. `max_mb` fija la memoria máxima en MiB; sin archivo o sin el campo, se elige sola.
 
 ```toml
@@ -76,4 +79,10 @@ cargo test -p launcraft-core --test real_launch -- --ignored --nocapture
 
 # Descarga el último pack.json publicado y lo verifica con la clave de producción.
 cargo test -p launcraft-packctl --test real_published -- --ignored --nocapture
+
+# Sincroniza en un directorio temporal los 62 mods publicados y verifica cada SHA-512.
+cargo test -p launcraft-core --test real_sync -- --ignored --nocapture
+
+# Sincroniza el modpack en el directorio de datos real y abre Minecraft con él hasta el menú.
+cargo test -p launcraft-core --test real_modpack_launch -- --ignored --nocapture
 ```
