@@ -12,10 +12,16 @@ async fn signs_in_with_a_real_microsoft_account_and_restores_the_session() {
     let auth = MicrosoftAuth::new(client_id).expect("auth");
     let store = SystemTokenStore;
 
-    let session = auth
-        .login(&SystemBrowser, &store)
-        .await
-        .expect("interactive Microsoft login");
+    let session = match auth.login(&SystemBrowser, &store).await {
+        Ok(session) => session,
+        Err(launcraft_core::AuthError::AppNotApproved) => {
+            println!(
+                "pending approval: Microsoft, Xbox Live and XSTS succeeded, but the Minecraft API rejected the app (Invalid app registration) until Mojang approves it"
+            );
+            return;
+        }
+        Err(error) => panic!("interactive Microsoft login: {error}"),
+    };
     println!("signed in as {} ({})", session.username, session.uuid);
 
     let restored = auth

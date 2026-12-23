@@ -3,10 +3,12 @@
 Launcher de escritorio en Rust para un modpack de Minecraft 1.21.1 con Fabric Loader 0.20.1.
 
 - Instala una instancia optimizada y la actualiza desde GitHub Releases.
-- Login con cuenta oficial de Microsoft/Minecraft o con un usuario sin conexión.
-- Se actualiza solo con Velopack (Setup.exe en Windows, AppImage en Linux).
+- Login con cuenta oficial de Microsoft/Minecraft o con un usuario sin conexión (habilitado tras verificar propiedad una vez).
+- Se actualiza solo con Velopack (Setup.exe en Windows, AppImage en Linux). Pendiente: Fases 8 y 9.
 
-Estado: fases 0, 1, 2, 3, 4, 5 y 6 completas.
+Estado: fases 0 a 7 implementadas. El login de Microsoft está **pendiente de aprobación de Mojang** (solicitud "AppID Review" enviada el 23/12/2026; revisión semanal).
+
+## Fases
 
 - **Fase 0**: workspace, reglas, CI y ventana vacía.
 - **Fase 1**: `launcraft-pack-format` valida el manifiesto `pack.json` (schema, secuencia, rutas, digests, tamaños, URLs y firma Minisign Ed25519). La clave pública de producción está embebida en `PACK_PUBLIC_KEY_BASE64`; la clave privada no está en el repositorio.
@@ -15,6 +17,7 @@ Estado: fases 0, 1, 2, 3, 4, 5 y 6 completas.
 - **Fase 4**: `launcraft-packctl` (binario `packctl`) gestiona el modpack: importa una instancia de la app de Modrinth, agrega mods de Modrinth con sus dependencias obligatorias, agrega jars locales, quita mods, muestra y aplica actualizaciones, valida `pack.toml`/`pack.lock.json` y publica releases firmadas en GitHub (borrador, subida de assets y recién entonces público).
 - **Fase 5**: `launcraft-core` sincroniza el modpack: lee `pack.json` + `pack.json.minisig` de `releases/latest/download`, verifica la firma con la clave de producción, compara con `installed.json`, descarga a `staging/` verificando tamaño y SHA-512, y aplica los cambios con un diario que se deshace solo si hubo un corte. Respeta los archivos del jugador (los mods propios no se tocan; si uno ocupa el nombre de un archivo del pack se mueve a `instance/respaldo/`), avisa si un mod propio repite el id de uno del pack, aplica `enforce`/`once`, repara archivos dañados o faltantes, y si no hay red, la firma es inválida, la secuencia es más vieja o el pack exige un launcher más nuevo, deja intacta la versión instalada y lo informa.
 - **Fase 6**: cuentas. Offline: nombre de 3 a 16 letras, números o `_` y UUID estable igual al de Minecraft (`OfflinePlayer:<nombre>`). Microsoft: login en el navegador del sistema con authorization code + PKCE + `state` y redirección a un puerto local temporal en `127.0.0.1`; cadena Microsoft (`consumers`, `XboxLive.signin offline_access`) → Xbox Live → XSTS → Minecraft (entitlements + perfil); solo se guarda el refresh token en el almacén seguro del sistema (si no está disponible, la sesión queda en memoria); mensajes propios para cuenta sin perfil de Xbox, cuenta infantil, región no permitida, sin Minecraft comprado y app no aprobada.
+- **Fase 7**: interfaz `iced` 0.14 en Rust puro. Ventana 960×600 negra con un botón central **JUGAR**; al pulsarlo instala Minecraft si falta, sincroniza el modpack y lanza el juego. Estados del botón: JUGAR → Descargando X % (bloques ámbar) → Actualizando modpack → Iniciando → En juego → Reintentar con la causa debajo. Se puede cancelar descarga/sincronización/login. Sin cuenta, JUGAR abre el panel **Cuenta** con "Entrar con Microsoft", nombre sin conexión y "Volver". "Abrir carpeta" abre la instancia en el explorador; Enter activa la acción principal; el pie muestra la cuenta actual. El modo sin conexión se habilita **solo después** de un login Microsoft con verificación de propiedad exitoso (estilo launcher oficial).
 
 ## El modpack
 
@@ -31,9 +34,7 @@ Origen: la instancia "SERVER QUE VOY A ABANDONAR A LA SEMANA" de la app de Modri
 ```bash
 cd /home/ripale/Proyectos/launcraft-pack
 
-# Importar una instancia de la app de Modrinth (una sola vez)
 packctl import-instance "/ruta/a/profiles/Nombre de la instancia" --repo aleedt6/launcraft-pack
-
 packctl add sodium                   # último release compatible con Fabric + dependencias
 packctl add sodium@mc1.21.1-0.8.15-fabric
 packctl add ./mi-mod.jar             # jar local: se copia a local/ y se sube en la release
@@ -42,21 +43,11 @@ packctl update                       # muestra cambios disponibles
 packctl update --apply               # los aplica y agrega dependencias nuevas
 packctl check                        # hashes, versiones, duplicados y dependencias (sin red)
 
-# Publicar: requiere GITHUB_TOKEN con permiso repo y la clave privada
 GITHUB_TOKEN="$(gh auth token)" packctl publish 1.1.0 --repo aleedt6/launcraft-pack
 ```
 
 - `--dir <carpeta>` (global) elige el proyecto; por defecto es el directorio actual.
 - Clave de firma: `--key <ruta>` o `LAUNCRAFT_PACK_KEY`; por defecto `~/.config/launcraft/keys/pack-signing.key` en Linux y `%APPDATA%\Launcraft\keys\pack-signing.key` en Windows. **Hacé copia de respaldo de esa clave privada.**
-- `publish <version>` valida, arma `pack.json`, lo firma, crea la release en borrador, sube `pack.json`, `pack.json.minisig` y los jars locales, la hace pública y recién entonces incrementa `sequence` en `pack.toml`. Si algo falla, borra el borrador.
-
-## Cuentas
-
-En Linux, compilar el llavero (Secret Service) necesita la librería de desarrollo de D-Bus: `libdbus-1-dev` en Debian/Ubuntu, `dbus` en Arch/CachyOS.
-
-- **Sin conexión**: `Session::offline("Nombre")` valida el nombre y calcula el UUID con `OfflinePlayer:<nombre>`. Sirve para jugar en local; los servidores en modo online lo rechazan.
-- **Microsoft**: requiere una app registrada en Microsoft Entra (cuentas personales, cliente público, redirección `http://localhost`) con acceso aprobado a la API de Minecraft (`https://aka.ms/mce-reviewappid`). El ID de aplicación se pasa con `LAUNCRAFT_MICROSOFT_CLIENT_ID` en la prueba real; la integración en la interfaz se hace en la Fase 7.
-- El `refresh_token` de Microsoft se guarda en el llavero del sistema (Credential Manager en Windows, Secret Service en Linux) bajo el servicio `Launcraft`. Nunca se guardan access tokens en disco ni se escriben tokens en los logs o mensajes de error.
 
 ## Datos del jugador
 
@@ -67,27 +58,37 @@ En Linux, compilar el llavero (Secret Service) necesita la librería de desarrol
 Dentro:
 
 - `instance/`: carpeta del juego que ve el jugador (`mods`, `config`, `saves`, `options.txt`, `logs/latest.log`).
-- `runtime/`: archivos administrados (`libraries`, `assets`, `versions`, `java`, `natives`, `logging`, `logs/launcher.log` e `install.json`).
 - `instance/respaldo/`: copias de archivos del jugador que ocupaban el nombre de un archivo del modpack.
+- `runtime/`: archivos administrados (`libraries`, `assets`, `versions`, `java`, `natives`, `logging`, `logs/launcher.log`, `install.json`).
 - `installed.json`: archivos que instaló el launcher (`enforce`/`once`), secuencia y versión aplicadas. `sync-journal.json`, `staging/` y `rollback/` son transitorios de una actualización.
-- `settings.toml`: configuración opcional. `max_mb` fija la memoria máxima en MiB; sin archivo o sin el campo, se elige sola.
+- `settings.toml`: `[memory] max_mb = 4096` opcional.
+- `prefs.toml`: preferencias de la interfaz: `offline_username`, `last_account`, `microsoft_client_id`, `offline_unlocked`.
 
-```toml
-[memory]
-max_mb = 4096
-```
+## Login de Microsoft
 
-## Pruebas reales
+La app está registrada en Microsoft Entra ID (tenant por defecto `datl03ehotmail.onmicrosoft.com`):
+
+- **Application (client) ID:** `8175411a-d088-4e86-812b-7654097b88ad` (embebido en el launcher; se puede sobrescribir con `microsoft_client_id` en `prefs.toml` o `LAUNCRAFT_MICROSOFT_CLIENT_ID`).
+- **Directory (tenant) ID:** `ff475366-9f56-4213-a838-6b07a5b333a0`.
+- Cuentas admitidas: todos los usuarios de Microsoft (Entra + personales). Cliente público sin secreto, redirect `http://localhost` (loopback, puerto dinámico), PKCE S256, public client flows habilitado.
+- **Solicitud a Mojang:** enviada el 23/12/2026 mediante "AppID Review" (`https://aka.ms/mce-reviewappid`). Revisión semanal. Hasta la aprobación, el login completa Microsoft/Xbox/XSTS pero la API de Minecraft responde `Invalid app registration` y el launcher muestra "Microsoft todavía no aprobó esta aplicación para la API de Minecraft (aka.ms/mce-reviewappid)".
+- El modo sin conexión queda bloqueado hasta el primer login Microsoft exitoso (que valida entitlements y perfil). Después se puede jugar offline en local; no sirve para servidores online.
+
+## Pruebas
 
 ```bash
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+
+# Capturas de todos los estados de la interfaz (se escriben en crates/launcher/tests/snapshots/)
+cargo test -p launcraft-launcher -- --ignored writes_state_snapshots
+
 # Instala unos 1 GB desde Mojang, Fabric y el CDN de Java, y comprueba la segunda pasada.
 cargo test -p launcraft-core --test real_install -- --ignored --nocapture
 
 # Abre la ventana real y espera al menú principal (requiere la instalación anterior).
 cargo test -p launcraft-core --test real_launch -- --ignored --nocapture
-
-# Descarga el último pack.json publicado y lo verifica con la clave de producción.
-cargo test -p launcraft-packctl --test real_published -- --ignored --nocapture
 
 # Sincroniza en un directorio temporal los 62 mods publicados y verifica cada SHA-512.
 cargo test -p launcraft-core --test real_sync -- --ignored --nocapture
@@ -95,6 +96,11 @@ cargo test -p launcraft-core --test real_sync -- --ignored --nocapture
 # Sincroniza el modpack en el directorio de datos real y abre Minecraft con él hasta el menú.
 cargo test -p launcraft-core --test real_modpack_launch -- --ignored --nocapture
 
-# Login real con Microsoft (abre el navegador; requiere client ID aprobado).
-LAUNCRAFT_MICROSOFT_CLIENT_ID=<app-id> cargo test -p launcraft-core --test real_auth -- --ignored --nocapture
+# Verifica el último pack.json publicado con la clave de producción.
+cargo test -p launcraft-packctl --test real_published -- --ignored --nocapture
+
+# Login real con Microsoft (abre el navegador). Sin aprobación imprime el estado pendiente.
+LAUNCRAFT_MICROSOFT_CLIENT_ID=8175411a-d088-4e86-812b-7654097b88ad cargo test -p launcraft-core --test real_auth -- --ignored --nocapture
 ```
+
+La interfaz tiene 15 tests (incluye pruebas de render/interacción con `iced_test`): estados de JUGAR, panel de cuenta, gate offline, errores, cancelar, etc. En Linux el llavero necesita `libdbus-1-dev` para compilar.
