@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use launcraft_core::{CoreError, InstalledGame, Stage};
 use support::{
-    ALPHA, ASM_FABRIC, ASM_VANILLA, CLIENT, FABRIC_LOADER, INTERMEDIARY, JAVA_BIN, LOG, TestEnv,
-    WINONLY, run_install, setup, test_options,
+    ALPHA, ASM_FABRIC, ASM_VANILLA, CLIENT, FABRIC_LOADER, INTERMEDIARY, LOG, TestEnv, WINONLY,
+    run_install, setup, test_options,
 };
 
 #[tokio::test]
@@ -85,6 +85,7 @@ async fn installs_java_libraries_assets_client_and_logging() {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
+        use support::JAVA_BIN;
 
         let link = runtime.join("java/java-runtime-delta/lib/alias");
         assert_eq!(
