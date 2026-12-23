@@ -52,6 +52,8 @@ GITHUB_TOKEN="$(gh auth token)" packctl publish 1.1.0 --repo aleedt6/launcraft-p
 
 ## Cuentas
 
+En Linux, compilar el llavero (Secret Service) necesita la librería de desarrollo de D-Bus: `libdbus-1-dev` en Debian/Ubuntu, `dbus` en Arch/CachyOS.
+
 - **Sin conexión**: `Session::offline("Nombre")` valida el nombre y calcula el UUID con `OfflinePlayer:<nombre>`. Sirve para jugar en local; los servidores en modo online lo rechazan.
 - **Microsoft**: requiere una app registrada en Microsoft Entra (cuentas personales, cliente público, redirección `http://localhost`) con acceso aprobado a la API de Minecraft (`https://aka.ms/mce-reviewappid`). El ID de aplicación se pasa con `LAUNCRAFT_MICROSOFT_CLIENT_ID` en la prueba real; la integración en la interfaz se hace en la Fase 7.
 - El `refresh_token` de Microsoft se guarda en el llavero del sistema (Credential Manager en Windows, Secret Service en Linux) bajo el servicio `Launcraft`. Nunca se guardan access tokens en disco ni se escriben tokens en los logs o mensajes de error.
