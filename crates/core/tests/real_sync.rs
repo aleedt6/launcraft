@@ -1,6 +1,6 @@
 //! Syncs the live signed modpack from GitHub Releases and verifies every mod on disk.
 //!
-//! Run with: cargo test -p launcraft-core --test real_sync -- --ignored --nocapture
+//! Run with: `cargo test -p launcraft-core --test real_sync -- --ignored --nocapture`
 
 use std::io::Read as _;
 use std::time::Instant;
@@ -19,11 +19,14 @@ fn sha512_file(path: &std::path::Path) -> String {
         }
         hasher.update(&buffer[..read]);
     }
-    hasher
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    let digest = hasher.finalize();
+    let mut out = String::with_capacity(digest.len() * 2);
+    for byte in digest {
+        out.push(DIGITS[usize::from(byte >> 4)] as char);
+        out.push(DIGITS[usize::from(byte & 0x0f)] as char);
+    }
+    out
 }
 
 #[tokio::test(flavor = "multi_thread")]

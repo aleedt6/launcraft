@@ -1,6 +1,6 @@
 //! Syncs the live modpack into the user data directory and launches it to the main menu.
 //!
-//! Run with: cargo test -p launcraft-core --test real_modpack_launch -- --ignored --nocapture
+//! Run with: `cargo test -p launcraft-core --test real_modpack_launch -- --ignored --nocapture`
 
 use std::time::{Duration, Instant};
 
