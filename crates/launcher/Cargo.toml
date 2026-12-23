@@ -1,0 +1,18 @@
+[package]
+name = "launcraft-launcher"
+description = "Desktop launcher for the Launcraft Minecraft modpack"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "launcraft"
+path = "src/main.rs"
+
+[dependencies]
+iced.workspace = true
+
+[lints]
+workspace = true

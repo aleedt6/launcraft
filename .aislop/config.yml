@@ -1,0 +1,34 @@
+version: 1
+
+engines:
+  format: true
+  lint: true
+  code-quality: true
+  ai-slop: true
+  architecture: false
+  security: true
+
+quality:
+  maxFunctionLoc: 80
+  maxFileLoc: 400
+  maxNesting: 5
+  maxParams: 6
+
+scoring:
+  thresholds:
+    good: 85
+    ok: 60
+
+ci:
+  failBelow: 85
+  format: json
+
+telemetry:
+  enabled: false
+
+exclude:
+  - target
+  - .git
+  - .github
+
+rules: {}
