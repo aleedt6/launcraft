@@ -29,6 +29,13 @@ El modpack vive en **https://github.com/aleedt6/launcraft-pack**:
 
 Origen: la instancia "SERVER QUE VOY A ABANDONAR A LA SEMANA" de la app de Modrinth, importada por hash SHA-1 de cada jar con `packctl import-instance`.
 
+### En Modrinth (puente para jugar con login premium mientras Mojang aprueba)
+
+- Proyecto: **https://modrinth.com/modpack/launcraft-pack** ("Launcraft Pack"), enviado a revisión de moderadores el 23/12/2026 (estado Under review).
+- Versión 1.0.0: `Launcraft-Pack-1.0.0.mrpack` (62 mods, Minecraft 1.21.1, Fabric Loader 0.20.1), generada desde `pack.lock.json` y guardada en `dist/` del repo del pack.
+- Licencia MIT para la configuración del pack; los mods se descargan desde Modrinth con sus licencias originales. Categorías: Adventure, Multiplayer, Optimization. Enlaces: source e issues a `aleedt6/launcraft-pack`.
+- Tras la aprobación de Modrinth, tu amiga puede instalarlo desde Modrinth App con su login premium (Microsoft aprobado por la app de Modrinth) y actualizarlo desde ahí; el launcher propio Launcraft sigue esperando la aprobación de Mojang.
+
 ### Uso de `packctl`
 
 ```bash
