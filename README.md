@@ -6,7 +6,7 @@ Launcher de escritorio en Rust para un modpack de Minecraft 1.21.1 con Fabric Lo
 - Login con cuenta oficial de Microsoft/Minecraft o con un usuario sin conexión (habilitado tras verificar propiedad una vez).
 - Se actualiza solo con Velopack (Setup.exe en Windows, AppImage en Linux). Pendiente: Fases 8 y 9.
 
-Estado: fases 0 a 7 implementadas. El login de Microsoft está **pendiente de aprobación de Mojang** (solicitud "AppID Review" enviada el 23/12/2026; revisión semanal).
+Estado: fases 0 a 7 implementadas. El login de Microsoft está **aprobado por Mojang** (solicitud "AppID Review" enviada el 23/12/2026; login real verificado el 29/12/2026).
 
 ## Fases
 
@@ -29,12 +29,12 @@ El modpack vive en **https://github.com/aleedt6/launcraft-pack**:
 
 Origen: la instancia "SERVER QUE VOY A ABANDONAR A LA SEMANA" de la app de Modrinth, importada por hash SHA-1 de cada jar con `packctl import-instance`.
 
-### En Modrinth (puente para jugar con login premium mientras Mojang aprueba)
+### En Modrinth (puente para jugar con login premium)
 
 - Proyecto: **https://modrinth.com/modpack/launcraft-pack** ("Launcraft Pack"), enviado a revisión de moderadores el 23/12/2026 (estado Under review).
 - Versión 1.0.0: `Launcraft-Pack-1.0.0.mrpack` (62 mods, Minecraft 1.21.1, Fabric Loader 0.20.1), generada desde `pack.lock.json` y guardada en `dist/` del repo del pack.
 - Licencia MIT para la configuración del pack; los mods se descargan desde Modrinth con sus licencias originales. Categorías: Adventure, Multiplayer, Optimization. Enlaces: source e issues a `aleedt6/launcraft-pack`.
-- Tras la aprobación de Modrinth, tu amiga puede instalarlo desde Modrinth App con su login premium (Microsoft aprobado por la app de Modrinth) y actualizarlo desde ahí; el launcher propio Launcraft sigue esperando la aprobación de Mojang.
+- Tras la aprobación de Modrinth, tu amiga puede instalarlo desde Modrinth App con su login premium (Microsoft aprobado por la app de Modrinth) y actualizarlo desde ahí; el launcher propio Launcraft ya tiene el login de Microsoft aprobado por Mojang.
 
 ### Uso de `packctl`
 
@@ -78,7 +78,7 @@ La app está registrada en Microsoft Entra ID (tenant por defecto `datl03ehotmai
 - **Application (client) ID:** `8175411a-d088-4e86-812b-7654097b88ad` (embebido en el launcher; se puede sobrescribir con `microsoft_client_id` en `prefs.toml` o `LAUNCRAFT_MICROSOFT_CLIENT_ID`).
 - **Directory (tenant) ID:** `ff475366-9f56-4213-a838-6b07a5b333a0`.
 - Cuentas admitidas: todos los usuarios de Microsoft (Entra + personales). Cliente público sin secreto, redirect `http://localhost` (loopback, puerto dinámico), PKCE S256, public client flows habilitado.
-- **Solicitud a Mojang:** enviada el 23/12/2026 mediante "AppID Review" (`https://aka.ms/mce-reviewappid`). Revisión semanal. Hasta la aprobación, el login completa Microsoft/Xbox/XSTS pero la API de Minecraft responde `Invalid app registration` y el launcher muestra "Microsoft todavía no aprobó esta aplicación para la API de Minecraft (aka.ms/mce-reviewappid)".
+- **Solicitud a Mojang:** enviada el 23/12/2026 mediante "AppID Review" (`https://aka.ms/mce-reviewappid`) y **aprobada**: el 29/12/2026 el login real completó Microsoft → Xbox Live → XSTS → Minecraft, entitlements y perfil (`signed in as ripale`). Si la API llegara a responder `Invalid app registration`, el launcher muestra "Microsoft todavía no aprobó esta aplicación para la API de Minecraft (aka.ms/mce-reviewappid)".
 - El modo sin conexión queda bloqueado hasta el primer login Microsoft exitoso (que valida entitlements y perfil). Después se puede jugar offline en local; no sirve para servidores online.
 
 ## Pruebas
@@ -106,7 +106,7 @@ cargo test -p launcraft-core --test real_modpack_launch -- --ignored --nocapture
 # Verifica el último pack.json publicado con la clave de producción.
 cargo test -p launcraft-packctl --test real_published -- --ignored --nocapture
 
-# Login real con Microsoft (abre el navegador). Sin aprobación imprime el estado pendiente.
+# Login real con Microsoft (abre el navegador) hasta el perfil de Minecraft.
 LAUNCRAFT_MICROSOFT_CLIENT_ID=8175411a-d088-4e86-812b-7654097b88ad cargo test -p launcraft-core --test real_auth -- --ignored --nocapture
 ```
 
