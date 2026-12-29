@@ -17,7 +17,15 @@ Estado: fases 0 a 7 implementadas. El login de Microsoft está **aprobado por Mo
 - **Fase 4**: `launcraft-packctl` (binario `packctl`) gestiona el modpack: importa una instancia de la app de Modrinth, agrega mods de Modrinth con sus dependencias obligatorias, agrega jars locales, quita mods, muestra y aplica actualizaciones, valida `pack.toml`/`pack.lock.json` y publica releases firmadas en GitHub (borrador, subida de assets y recién entonces público).
 - **Fase 5**: `launcraft-core` sincroniza el modpack: lee `pack.json` + `pack.json.minisig` de `releases/latest/download`, verifica la firma con la clave de producción, compara con `installed.json`, descarga a `staging/` verificando tamaño y SHA-512, y aplica los cambios con un diario que se deshace solo si hubo un corte. Respeta los archivos del jugador (los mods propios no se tocan; si uno ocupa el nombre de un archivo del pack se mueve a `instance/respaldo/`), avisa si un mod propio repite el id de uno del pack, aplica `enforce`/`once`, repara archivos dañados o faltantes, y si no hay red, la firma es inválida, la secuencia es más vieja o el pack exige un launcher más nuevo, deja intacta la versión instalada y lo informa.
 - **Fase 6**: cuentas. Offline: nombre de 3 a 16 letras, números o `_` y UUID estable igual al de Minecraft (`OfflinePlayer:<nombre>`). Microsoft: login en el navegador del sistema con authorization code + PKCE + `state` y redirección a un puerto local temporal en `127.0.0.1`; cadena Microsoft (`consumers`, `XboxLive.signin offline_access`) → Xbox Live → XSTS → Minecraft (entitlements + perfil); solo se guarda el refresh token en el almacén seguro del sistema (si no está disponible, la sesión queda en memoria); mensajes propios para cuenta sin perfil de Xbox, cuenta infantil, región no permitida, sin Minecraft comprado y app no aprobada.
-- **Fase 7**: interfaz `iced` 0.14 en Rust puro. Ventana 960×600 negra con un botón central **JUGAR**; al pulsarlo instala Minecraft si falta, sincroniza el modpack y lanza el juego. Estados del botón: JUGAR → Descargando X % (bloques ámbar) → Actualizando modpack → Iniciando → En juego → Reintentar con la causa debajo. Se puede cancelar descarga/sincronización/login. Sin cuenta, JUGAR abre el panel **Cuenta** con "Entrar con Microsoft", nombre sin conexión y "Volver". "Abrir carpeta" abre la instancia en el explorador; Enter activa la acción principal; el pie muestra la cuenta actual. El modo sin conexión se habilita **solo después** de un login Microsoft con verificación de propiedad exitoso (estilo launcher oficial).
+- **Fase 7**: interfaz `iced` 0.14 en Rust puro. Ventana 960×640 con barra de título propia (marca de cubo voxel, arrastrar, minimizar, maximizar/restaurar y cerrar) y un paisaje voxel al atardecer dibujado por canvas y cacheado (sol cuadrado, cordilleras escalonadas, abetos y viñeta; sin imágenes externas ni animaciones en bucle). Botón central **JUGAR** de tamaño fijo que integra el progreso: JUGAR → Descargando X % (relleno de acento + tira de 34 bloques) → Actualizando modpack → Iniciando → En juego (superficie serena con "Minecraft está en ejecución") → Reintentar con la causa debajo. Se puede cancelar descarga/sincronización/login. Sin cuenta, JUGAR abre el panel **Cuenta** con "Entrar con Microsoft", nombre sin conexión y "Volver". "Abrir carpeta" abre la instancia en el explorador; Enter activa la acción principal; el pie muestra la cuenta actual, la versión del launcher y el acceso a la carpeta. El modo sin conexión se habilita **solo después** de un login Microsoft con verificación de propiedad exitoso (estilo launcher oficial).
+
+### Interfaz y sistema de diseño
+
+- Tokens en `crates/launcher/src/styles.rs`: paleta (fondo `#0B0C0D`, superficies `#131516`/`#1B1E20`, texto `#F2F3F3`/`#A0A5AA`, un único acento verde musgo `#83CE72`), radios, tipografías y estilos de widgets.
+- Tipografías embebidas en `crates/launcher/assets/fonts/` (Geist y Geist Mono, licencia OFL en `OFL.txt`): no se descarga nada en tiempo de ejecución.
+- Movimiento en `crates/launcher/src/motion.rs`: duraciones (press 90 ms, hover 140 ms, estados 280 ms, entrada 440 ms) y curvas `cubic-bezier(0.22, 1, 0.36, 1)` y `cubic-bezier(0.4, 0, 0.2, 1)`. Las animaciones son interrumpibles, se suscriben a frames solo mientras hay una transición activa y se desactivan con `reduce_motion = true` en `prefs.toml` o `LAUNCRAFT_REDUCE_MOTION=1` (quedan solo fundidos).
+- Escena (`scene.rs`), iconos y controles de ventana (`icons.rs`) y superficie del botón principal (`primary.rs`) se dibujan con `canvas`; el resto son widgets `iced` (texto real y accesible para los tests de interacción).
+- Capturas de cada estado en `crates/launcher/tests/snapshots/`; las del diseño anterior quedan como referencia en `tests/snapshots/antes/`.
 
 ## El modpack
 
@@ -73,7 +81,7 @@ Dentro:
 - `runtime/`: archivos administrados (`libraries`, `assets`, `versions`, `java`, `natives`, `logging`, `logs/launcher.log`, `install.json`).
 - `installed.json`: archivos que instaló el launcher (`enforce`/`once`), secuencia y versión aplicadas. `sync-journal.json`, `staging/` y `rollback/` son transitorios de una actualización.
 - `settings.toml`: `[memory] max_mb = 4096` opcional.
-- `prefs.toml`: preferencias de la interfaz: `offline_username`, `last_account`, `microsoft_client_id`, `offline_unlocked`.
+- `prefs.toml`: preferencias de la interfaz: `offline_username`, `last_account`, `microsoft_client_id`, `offline_unlocked`, `reduce_motion`.
 
 ## Login de Microsoft
 
@@ -114,4 +122,4 @@ cargo test -p launcraft-packctl --test real_published -- --ignored --nocapture
 LAUNCRAFT_MICROSOFT_CLIENT_ID=8175411a-d088-4e86-812b-7654097b88ad cargo test -p launcraft-core --test real_auth -- --ignored --nocapture
 ```
 
-La interfaz tiene 15 tests (incluye pruebas de render/interacción con `iced_test`): estados de JUGAR, panel de cuenta, gate offline, errores, cancelar, etc. En Linux el llavero necesita `libdbus-1-dev` para compilar.
+El launcher tiene 20 tests: render/interacción con `iced_test` (estados de JUGAR, panel de cuenta, gate offline, errores, cancelar, pie de cuenta), animaciones (curvas, interrupciones, movimiento reducido) y el worker. En Linux el llavero necesita `libdbus-1-dev` para compilar.

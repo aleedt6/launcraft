@@ -1,22 +1,37 @@
+use std::borrow::Cow;
+
 use super::*;
+use crate::styles;
 use crate::view;
 use iced::Size;
+use iced::font::Weight;
 use iced_test::Simulator;
 use launcraft_core::UserType;
+
+/// Test window size shared with the real application window.
+const WINDOW: Size = Size::new(960.0, 640.0);
+
+fn simulator_settings() -> iced_test::core::Settings {
+    iced_test::core::Settings {
+        fonts: styles::FONT_BYTES
+            .iter()
+            .map(|bytes| Cow::Borrowed(*bytes))
+            .collect(),
+        default_font: styles::sans(Weight::Normal),
+        ..iced_test::core::Settings::default()
+    }
+}
 
 fn test_state() -> (Launcher, tempfile::TempDir) {
     let temp = tempfile::tempdir().expect("tempdir");
     let paths = Paths::new(temp.path().join("data"));
-    let (state, _) = Launcher::from_paths(paths);
+    let (mut state, _) = Launcher::from_paths(paths);
+    state.settle_animations();
     (state, temp)
 }
 
 fn simulator(state: &Launcher) -> Simulator<'_, Message> {
-    Simulator::with_size(
-        iced_test::core::Settings::default(),
-        Size::new(960.0, 600.0),
-        view::view(state),
-    )
+    Simulator::with_size(simulator_settings(), WINDOW, view::view(state))
 }
 
 #[test]
@@ -314,13 +329,13 @@ fn writes_state_snapshots() {
     let theme = iced::Theme::Dark;
 
     let (mut idle, _t) = test_state();
-    capture(&mut idle, &theme, &dir.join("01-idle-sin-instalar.png"));
+    capture(&mut idle, &theme, &dir.join("01-inicio.png"));
 
     let (mut ready, _t2) = test_state();
     ready.installed = Some(InstalledState {
         schema: 1,
-        sequence: 1,
-        version: "1.0.0".to_owned(),
+        sequence: 2,
+        version: "1.1.0".to_owned(),
         files: Vec::new(),
     });
     ready.game_installed = true;
@@ -330,12 +345,14 @@ fn writes_state_snapshots() {
     let (mut panel, _t3) = test_state();
     panel.account_panel = true;
     panel.offline_name = "Launcraft".to_owned();
+    panel.prefs.offline_unlocked = true;
     capture(&mut panel, &theme, &dir.join("03-cuenta.png"));
 
     let (mut installing, _t4) = test_state();
     installing.account = Some(Session::offline("Alex").expect("session"));
     installing.activity = Activity::Busy;
     installing.snapshot.phase = WorkerPhase::Installing { percent: 42 };
+    installing.settle_animations();
     capture(&mut installing, &theme, &dir.join("04-descargando.png"));
 
     let (mut running, _t5) = test_state();

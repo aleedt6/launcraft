@@ -1,15 +1,19 @@
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use iced::keyboard;
-use iced::{Subscription, Task};
+use iced::{Size, Subscription, Task};
 use launcraft_core::{InstalledState, Paths, Session};
 use tokio::sync::{oneshot, watch};
 
+use crate::motion::Motion;
 use crate::prefs::Prefs;
 use crate::worker::{self, OpOutcome, Shared, SharedProgress, WorkerPhase};
 
+/// Progress polling interval while a background operation runs.
 const TICK: Duration = Duration::from_millis(100);
+/// Frame interval while a transition is running.
+const FRAME: Duration = Duration::from_millis(16);
 const OFFLINE_INPUT_ID: &str = "offline-name";
 /// Public client ID of the Launcraft application registered in Microsoft Entra ID.
 pub(crate) const DEFAULT_MICROSOFT_CLIENT_ID: &str = "8175411a-d088-4e86-812b-7654097b88ad";
@@ -20,6 +24,13 @@ pub enum Activity {
     Idle,
     Busy,
     Restoring,
+}
+
+/// Window chrome state tracked for the custom caption buttons.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct WindowState {
+    pub maximized: bool,
+    pub minimized: bool,
 }
 
 /// Desktop launcher state.
@@ -38,12 +49,16 @@ pub struct Launcher {
     pub(crate) snapshot: SharedProgress,
     pub(crate) cancel: Option<watch::Sender<bool>>,
     pub(crate) microsoft_client_id: Option<String>,
+    pub(crate) motion: Motion,
+    pub(crate) window: WindowState,
 }
 
 /// Interface messages.
 #[derive(Debug, Clone)]
 pub enum Message {
     Primary,
+    PrimaryPress,
+    HoverPrimary(bool),
     Cancel,
     OpenFolder,
     ToggleAccount,
@@ -54,6 +69,12 @@ pub enum Message {
     Tick,
     Key(keyboard::Event),
     OperationDone(Arc<OpOutcome>),
+    WindowResized(Size),
+    Maximized(bool),
+    DragWindow,
+    MinimizeWindow,
+    ToggleMaximizeWindow,
+    CloseWindow,
 }
 
 impl Launcher {
@@ -87,6 +108,8 @@ impl Launcher {
             })
             .or_else(|| Some(DEFAULT_MICROSOFT_CLIENT_ID.to_owned()));
         let shared = Arc::new(Mutex::new(SharedProgress::default()));
+        let mut motion = Motion::new(reduced_motion(&prefs));
+        motion.start_enter(Instant::now());
         let mut state = Self {
             paths,
             account: None,
@@ -102,6 +125,8 @@ impl Launcher {
             snapshot: SharedProgress::default(),
             cancel: None,
             microsoft_client_id,
+            motion,
+            window: WindowState::default(),
         };
         if state.prefs.offline_unlocked
             && state.prefs.last_account.as_deref() == Some("offline")
@@ -119,53 +144,106 @@ impl Launcher {
             let done = worker::start_restore(client_id, Arc::clone(&state.shared));
             task = task_from_rx(done);
         }
+        state
+            .motion
+            .set_calm_initial(state.activity != Activity::Idle);
         (state, task)
     }
 
     pub fn update(&mut self, message: Message) -> Task<Message> {
+        let now = Instant::now();
+        let task = self.dispatch(message, now);
+        self.motion.set_calm(self.activity != Activity::Idle, now);
+        task
+    }
+
+    fn dispatch(&mut self, message: Message, now: Instant) -> Task<Message> {
         match message {
-            Message::Primary => self.primary(),
+            Message::Primary => {
+                self.motion.set_press(false, now);
+                return self.primary();
+            }
+            Message::PrimaryPress => {
+                if self.primary_enabled() {
+                    self.motion.set_press(true, now);
+                }
+            }
+            Message::HoverPrimary(hover) => {
+                let enabled = self.primary_enabled();
+                self.motion.set_hover(hover && enabled, now);
+                if !enabled || !hover {
+                    self.motion.set_press(false, now);
+                }
+            }
             Message::Cancel => {
+                self.motion.set_press(false, now);
+                self.motion.set_hover(false, now);
                 if let Some(cancel) = self.cancel.take() {
                     let _ = cancel.send(true);
                 }
-                Task::none()
             }
-            Message::OpenFolder => self.open_folder(),
+            Message::OpenFolder => return self.open_folder(),
             Message::ToggleAccount => {
                 self.account_panel = !self.account_panel;
+                self.motion.set_panel(self.account_panel, now);
                 if self.account_panel {
-                    focus_offline_input()
-                } else {
-                    Task::none()
+                    return focus_offline_input();
                 }
             }
             Message::Back => {
                 self.account_panel = false;
-                Task::none()
+                self.motion.set_panel(false, now);
             }
-            Message::MicrosoftLogin => self.microsoft_login(),
-            Message::OfflineNameChanged(name) => {
-                self.offline_name = name;
-                Task::none()
-            }
-            Message::OfflineLogin => self.offline_login(),
+            Message::MicrosoftLogin => return self.microsoft_login(now),
+            Message::OfflineNameChanged(name) => self.offline_name = name,
+            Message::OfflineLogin => return self.offline_login(now),
             Message::Tick => {
                 self.sync_progress();
-                Task::none()
+                let target = self.target_progress();
+                self.motion.set_progress(target, now);
             }
-            Message::Key(event) => self.on_key(event),
-            Message::OperationDone(outcome) => self.finish(outcome.as_ref().clone()),
+            Message::Key(event) => return self.on_key(event),
+            Message::OperationDone(outcome) => return self.finish(outcome.as_ref().clone(), now),
+            Message::WindowResized(size) => {
+                self.window.minimized = size.width <= 0.0 || size.height <= 0.0;
+            }
+            Message::Maximized(maximized) => self.window.maximized = maximized,
+            Message::DragWindow => return drag_window(),
+            Message::MinimizeWindow => return minimize_window(),
+            Message::ToggleMaximizeWindow => return toggle_maximize_window(),
+            Message::CloseWindow => return close_window(),
         }
+        Task::none()
+    }
+
+    /// Whether the hero action accepts hover, press and click.
+    pub(crate) fn primary_enabled(&self) -> bool {
+        self.activity == Activity::Idle
+    }
+
+    /// Install percentage the progress animation should move toward.
+    pub(crate) fn target_progress(&self) -> f32 {
+        if self.activity == Activity::Busy
+            && let WorkerPhase::Installing { percent } = self.snapshot.phase
+        {
+            return f32::from(percent);
+        }
+        0.0
     }
 
     pub fn subscription(&self) -> Subscription<Message> {
         let keys = keyboard::listen().map(Message::Key);
-        if self.activity == Activity::Busy {
-            let ticks = iced::time::every(TICK).map(|_| Message::Tick);
-            Subscription::batch([keys, ticks])
+        let resizes = iced::window::resize_events().map(|(_, size)| Message::WindowResized(size));
+        let ticks = if !self.window.minimized && self.motion.is_animating(Instant::now()) {
+            Some(iced::time::every(FRAME).map(|_| Message::Tick))
+        } else if self.activity == Activity::Busy {
+            Some(iced::time::every(TICK).map(|_| Message::Tick))
         } else {
-            keys
+            None
+        };
+        match ticks {
+            Some(ticks) => Subscription::batch([keys, resizes, ticks]),
+            None => Subscription::batch([keys, resizes]),
         }
     }
 
@@ -173,18 +251,25 @@ impl Launcher {
         if self.activity != Activity::Idle {
             return Task::none();
         }
+        let now = Instant::now();
         let Some(session) = self.account.clone() else {
             self.account_panel = true;
+            self.motion.set_panel(true, now);
+            self.motion.set_hover(false, now);
             return focus_offline_input();
         };
-        self.begin_play(session)
+        self.begin_play(session, now)
     }
 
-    fn begin_play(&mut self, session: Session) -> Task<Message> {
+    fn begin_play(&mut self, session: Session, now: Instant) -> Task<Message> {
         self.activity = Activity::Busy;
         self.error = None;
         self.notice = None;
         self.account_panel = false;
+        self.motion.set_panel(false, now);
+        self.motion.set_hover(false, now);
+        self.motion.set_press(false, now);
+        self.motion.set_progress(0.0, now);
         self.reset_shared(
             WorkerPhase::Installing { percent: 0 },
             Some(session.clone()),
@@ -194,7 +279,7 @@ impl Launcher {
         task_from_rx(handles.done)
     }
 
-    fn microsoft_login(&mut self) -> Task<Message> {
+    fn microsoft_login(&mut self, now: Instant) -> Task<Message> {
         if self.activity != Activity::Idle {
             return Task::none();
         }
@@ -209,6 +294,10 @@ impl Launcher {
         self.error = None;
         self.notice = None;
         self.account_panel = false;
+        self.motion.set_panel(false, now);
+        self.motion.set_hover(false, now);
+        self.motion.set_press(false, now);
+        self.motion.set_progress(0.0, now);
         self.reset_shared(WorkerPhase::Authenticating, self.account.clone());
         let handles =
             worker::start_microsoft(self.paths.clone(), client_id, Arc::clone(&self.shared));
@@ -216,7 +305,7 @@ impl Launcher {
         task_from_rx(handles.done)
     }
 
-    fn offline_login(&mut self) -> Task<Message> {
+    fn offline_login(&mut self, now: Instant) -> Task<Message> {
         if self.activity != Activity::Idle {
             return Task::none();
         }
@@ -235,7 +324,8 @@ impl Launcher {
         self.account = Some(session.clone());
         self.account_panel = false;
         self.error = None;
-        self.begin_play(session)
+        self.motion.set_panel(false, now);
+        self.begin_play(session, now)
     }
 
     fn accept_offline(&mut self, name: &str) -> Option<Session> {
@@ -261,9 +351,11 @@ impl Launcher {
         if let keyboard::Event::KeyPressed { key, .. } = event
             && key == keyboard::Key::Named(keyboard::key::Named::Enter)
         {
+            let now = Instant::now();
             return if self.account_panel {
-                self.offline_login()
+                self.offline_login(now)
             } else {
+                self.motion.set_press(false, now);
                 self.primary()
             };
         }
@@ -297,13 +389,16 @@ impl Launcher {
         self.snapshot = progress;
     }
 
-    fn finish(&mut self, outcome: OpOutcome) -> Task<Message> {
+    fn finish(&mut self, outcome: OpOutcome, now: Instant) -> Task<Message> {
         self.sync_progress();
         self.cancel = None;
         self.activity = Activity::Idle;
         self.installed = InstalledState::load(&self.paths).ok().flatten();
         self.game_installed = self.paths.install_record().is_file();
         self.snapshot.phase = WorkerPhase::Idle;
+        self.motion.set_press(false, now);
+        self.motion.set_hover(false, now);
+        self.motion.set_progress(0.0, now);
         match outcome {
             OpOutcome::Played { notice } => {
                 self.error = None;
@@ -331,6 +426,26 @@ impl Launcher {
         }
         Task::none()
     }
+
+    /// Jumps every transition to its end state (tests and snapshots).
+    #[cfg(test)]
+    pub(crate) fn settle_animations(&mut self) {
+        let now = Instant::now();
+        self.motion.set_calm(self.activity != Activity::Idle, now);
+        self.motion.set_progress(self.target_progress(), now);
+        self.motion.settle();
+    }
+}
+
+fn reduced_motion(prefs: &Prefs) -> bool {
+    let from_env = std::env::var("LAUNCRAFT_REDUCE_MOTION")
+        .ok()
+        .and_then(|value| match value.trim().to_ascii_lowercase().as_str() {
+            "1" | "true" | "yes" | "on" => Some(true),
+            "0" | "false" | "no" | "off" => Some(false),
+            _ => None,
+        });
+    from_env.or(prefs.reduce_motion).unwrap_or(false)
 }
 
 pub(crate) fn offline_input_id() -> iced::widget::Id {
@@ -339,6 +454,26 @@ pub(crate) fn offline_input_id() -> iced::widget::Id {
 
 fn focus_offline_input() -> Task<Message> {
     iced::widget::operation::focus(offline_input_id())
+}
+
+fn drag_window() -> Task<Message> {
+    iced::window::latest().and_then(iced::window::drag)
+}
+
+fn minimize_window() -> Task<Message> {
+    iced::window::latest().and_then(|id| iced::window::minimize(id, true))
+}
+
+fn close_window() -> Task<Message> {
+    iced::window::latest().and_then(iced::window::close)
+}
+
+fn toggle_maximize_window() -> Task<Message> {
+    iced::window::latest().and_then(|id| {
+        iced::window::toggle_maximize::<()>(id)
+            .then(move |()| iced::window::is_maximized(id))
+            .map(Message::Maximized)
+    })
 }
 
 fn task_from_rx(rx: oneshot::Receiver<OpOutcome>) -> Task<Message> {

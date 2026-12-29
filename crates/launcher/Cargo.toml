@@ -12,7 +12,7 @@ name = "launcraft"
 path = "src/main.rs"
 
 [dependencies]
-iced = { workspace = true, features = ["tokio"] }
+iced = { workspace = true, features = ["tokio", "canvas"] }
 launcraft-core = { version = "1.0.0", path = "../core" }
 open.workspace = true
 serde.workspace = true

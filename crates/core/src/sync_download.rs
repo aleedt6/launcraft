@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use futures_util::stream::{self, StreamExt};
+use futures_util::stream::{FuturesUnordered, StreamExt};
 use reqwest::redirect::Policy;
 use tokio::fs::{self, OpenOptions};
 use tokio::io::AsyncWriteExt;
@@ -150,15 +150,33 @@ impl<F: SyncFetch> StagingDownload<'_, F> {
                 path: staging_dir.to_path_buf(),
                 source,
             })?;
-        let mut stream = stream::iter(downloads.iter().cloned().map(|spec| {
-            let staging_dir = staging_dir.to_path_buf();
-            async move { self.fetch_one(&staging_dir, &spec).await }
-        }))
-        .buffer_unordered(self.concurrency.max(1));
-        while let Some(result) = stream.next().await {
-            result?;
+        // Keep at most `concurrency` downloads in flight. After the first failure no
+        // new download starts, but the in-flight ones are awaited before returning:
+        // their blocking file writes must finish so the caller can remove `staging/`
+        // without racing against a late directory or file creation.
+        let mut queue = downloads.iter();
+        let mut in_flight = FuturesUnordered::new();
+        let mut failure: Option<CoreError> = None;
+        loop {
+            if failure.is_none() {
+                while in_flight.len() < self.concurrency.max(1) {
+                    let Some(spec) = queue.next() else { break };
+                    in_flight.push(self.fetch_one(staging_dir, spec));
+                }
+            }
+            let Some(result) = in_flight.next().await else {
+                break;
+            };
+            if let Err(error) = result
+                && failure.is_none()
+            {
+                failure = Some(error);
+            }
         }
-        Ok(())
+        match failure {
+            Some(error) => Err(error),
+            None => Ok(()),
+        }
     }
 
     async fn fetch_one(&self, staging_dir: &Path, spec: &DownloadSpec) -> Result<(), CoreError> {

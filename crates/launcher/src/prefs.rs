@@ -20,6 +20,9 @@ pub struct Prefs {
     /// Offline local play requires one successful Microsoft/Minecraft ownership check first.
     #[serde(default)]
     pub offline_unlocked: bool,
+    /// Reduces transitions to gentle opacity changes (also available as `LAUNCRAFT_REDUCE_MOTION`).
+    #[serde(default)]
+    pub reduce_motion: Option<bool>,
 }
 
 impl Prefs {
