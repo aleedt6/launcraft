@@ -64,6 +64,8 @@ pub enum PackctlError {
     InvalidSpec(String),
     #[error("a file named \"{0}\" already exists in local/ with different content")]
     LocalConflict(String),
+    #[error("invalid mrpack: {0}")]
+    InvalidMrpack(String),
 }
 
 pub(crate) trait IoResultExt<T> {

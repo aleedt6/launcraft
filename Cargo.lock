@@ -2249,6 +2249,7 @@ dependencies = [
  "tokio",
  "toml",
  "url",
+ "zip",
 ]
 
 [[package]]

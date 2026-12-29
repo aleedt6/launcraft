@@ -27,26 +27,39 @@ pub struct PackMeta {
     pub repo: String,
 }
 
-/// One mod listed in pack.toml.
+/// One mod or extra file listed in pack.toml.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "source", rename_all = "lowercase")]
 pub enum ModEntry {
-    Modrinth { project: String, version: String },
-    Local { path: String },
+    Modrinth {
+        project: String,
+        version: String,
+    },
+    Local {
+        path: String,
+    },
+    /// A file pinned by URL inside the instance (resource packs, shader packs).
+    Url {
+        path: String,
+        url: String,
+        sha1: String,
+        sha512: String,
+        size: u64,
+    },
 }
 
 impl ModEntry {
     pub fn modrinth(&self) -> Option<(&str, &str)> {
         match self {
             Self::Modrinth { project, version } => Some((project, version)),
-            Self::Local { .. } => None,
+            Self::Local { .. } | Self::Url { .. } => None,
         }
     }
 
     pub fn local_path(&self) -> Option<&str> {
         match self {
             Self::Local { path } => Some(path),
-            Self::Modrinth { .. } => None,
+            Self::Modrinth { .. } | Self::Url { .. } => None,
         }
     }
 }

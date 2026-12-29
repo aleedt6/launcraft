@@ -23,7 +23,7 @@ pub fn build_manifest(
     let mut files = Vec::with_capacity(lock.mods.len());
     for entry in &lock.mods {
         let url = match entry {
-            LockedMod::Modrinth { url, .. } => url.clone(),
+            LockedMod::Modrinth { url, .. } | LockedMod::Url { url, .. } => url.clone(),
             LockedMod::Local { filename, .. } => format!(
                 "https://github.com/{repo}/releases/download/{tag}/{}",
                 form_urlencoded::byte_serialize(filename.as_bytes()).collect::<String>()

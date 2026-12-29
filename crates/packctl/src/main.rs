@@ -4,7 +4,7 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 use launcraft_packctl::{
     GitHubClient, ImportOptions, ModrinthClient, PackConfig, PackLock, PackctlError, add_mod,
-    check_pack, import_instance, publish, remove_mod, update_mods,
+    check_pack, generate_key, import_instance, import_mrpack, publish, remove_mod, update_mods,
 };
 
 #[derive(Parser)]
@@ -38,6 +38,18 @@ enum Command {
         #[arg(long, default_value = "aleedt6/launcraft-pack")]
         repo: String,
     },
+    /// Replaces the pack with a Modrinth .mrpack export (Modrinth mods, local jars and extra files)
+    ImportMrpack {
+        /// Modrinth .mrpack file
+        mrpack: PathBuf,
+        /// Publishes a release with this version right after importing
+        #[arg(long)]
+        publish: Option<String>,
+        #[arg(long)]
+        key: Option<PathBuf>,
+        #[arg(long)]
+        repo: Option<String>,
+    },
     /// Adds a Modrinth mod (slug or slug@version) with its required dependencies, or a local .jar
     Add { spec: String },
     /// Removes a mod by its Modrinth project or local file name
@@ -56,6 +68,15 @@ enum Command {
         key: Option<PathBuf>,
         #[arg(long)]
         repo: Option<String>,
+    },
+    /// Generates a new Minisign signing key pair for modpack releases
+    Keygen {
+        /// Where to write the private key (defaults to the standard key path)
+        #[arg(long)]
+        out: Option<PathBuf>,
+        /// Overwrites an existing key file
+        #[arg(long)]
+        force: bool,
     },
 }
 
@@ -92,12 +113,35 @@ async fn run(cli: Cli) -> Result<ExitCode, PackctlError> {
             )
             .await
         }
+        Command::ImportMrpack {
+            mrpack,
+            publish,
+            key,
+            repo,
+        } => import_mrpack_cmd(&cli.dir, &mrpack, publish.as_deref(), key, repo).await,
         Command::Add { spec } => add_cmd(&cli.dir, &spec).await,
         Command::Remove { project } => remove_cmd(&cli.dir, &project),
         Command::Update { apply } => update_cmd(&cli.dir, apply).await,
         Command::Check => check_cmd(&cli.dir),
         Command::Publish { version, key, repo } => publish_cmd(&cli.dir, &version, key, repo).await,
+        Command::Keygen { out, force } => keygen_cmd(out, force),
     }
+}
+
+fn keygen_cmd(out: Option<PathBuf>, force: bool) -> Result<ExitCode, PackctlError> {
+    let path = out.or_else(default_key_path).ok_or_else(|| {
+        PackctlError::Key("pass --out <path> or set LAUNCRAFT_PACK_KEY".to_owned())
+    })?;
+    let generated = generate_key(&path, force)?;
+    println!(
+        "secret key written to {}",
+        generated.secret_key_path.display()
+    );
+    println!(
+        "public key (PACK_PUBLIC_KEY_BASE64): {}",
+        generated.public_key_base64
+    );
+    Ok(ExitCode::SUCCESS)
 }
 
 async fn import_cmd(
@@ -134,6 +178,32 @@ async fn import_cmd(
     for duplicate in &report.duplicates {
         println!("skipped (duplicate project): {duplicate}");
     }
+    Ok(ExitCode::SUCCESS)
+}
+
+async fn import_mrpack_cmd(
+    dir: &Path,
+    mrpack: &Path,
+    publish_version: Option<&str>,
+    key: Option<PathBuf>,
+    repo: Option<String>,
+) -> Result<ExitCode, PackctlError> {
+    let mut config = PackConfig::load(dir)?;
+    let report = import_mrpack(&ModrinthClient::production()?, mrpack, dir, &mut config).await?;
+    println!(
+        "imported {} Modrinth mods, {} local files, {} pinned files",
+        report.modrinth, report.local, report.files
+    );
+    if report.ignored_overrides > 0 {
+        println!(
+            "ignored {} override files outside mods/ (configs and other player files)",
+            report.ignored_overrides
+        );
+    }
+    if let Some(version) = publish_version {
+        return publish_cmd(dir, version, key, repo).await;
+    }
+    println!("run packctl check and packctl publish <version> when ready");
     Ok(ExitCode::SUCCESS)
 }
 

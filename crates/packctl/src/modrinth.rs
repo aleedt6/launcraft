@@ -146,6 +146,36 @@ impl ModrinthClient {
         let body = serde_json::json!({ "hashes": hashes, "algorithm": "sha1" });
         decode(self.http.post(&url).json(&body).send().await, &url).await
     }
+
+    /// Downloads a file linked from the Modrinth API (for example a CDN jar).
+    pub(crate) async fn download(&self, url: &str) -> Result<Vec<u8>, PackctlError> {
+        let response = self
+            .http
+            .get(url)
+            .send()
+            .await
+            .map_err(|source| PackctlError::Http {
+                url: url.to_owned(),
+                source,
+            })?;
+        let status = response.status();
+        let bytes = response
+            .bytes()
+            .await
+            .map_err(|source| PackctlError::Http {
+                url: url.to_owned(),
+                source,
+            })?;
+        if !status.is_success() {
+            return Err(PackctlError::Service {
+                service: "download",
+                url: url.to_owned(),
+                status: status.as_u16(),
+                message: String::new(),
+            });
+        }
+        Ok(bytes.to_vec())
+    }
 }
 
 fn encode(value: &str) -> String {

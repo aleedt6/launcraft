@@ -14,7 +14,7 @@ use minisign_verify::{PublicKey, Signature};
 pub const SCHEMA_VERSION: u32 = 1;
 
 /// Base64 public key that signs the Launcraft modpack.
-pub const PACK_PUBLIC_KEY_BASE64: &str = "RWQ9yV3qrYYFRfiqEuRkaAtNRyXaBEkb+o07Yr1vM342ZNn4qjDYXvLc";
+pub const PACK_PUBLIC_KEY_BASE64: &str = "RWSdD4wkrIdG2BcQQneAU6P72FctehJuVilqsliB/BB6ZP/lzNgznCCY";
 
 /// Public key trusted by the launcher to verify manifests.
 #[derive(Debug, Clone)]

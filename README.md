@@ -42,6 +42,8 @@ Origen: la instancia "SERVER QUE VOY A ABANDONAR A LA SEMANA" de la app de Modri
 cd /home/ripale/Proyectos/launcraft-pack
 
 packctl import-instance "/ruta/a/profiles/Nombre de la instancia" --repo aleedt6/launcraft-pack
+packctl import-mrpack "/ruta/EEEEEEEEEE 1.0.0.mrpack"   # reemplaza el pack por una exportación de Modrinth
+packctl import-mrpack "/ruta/EEEEEEEEEE 1.0.0.mrpack" --publish 1.1.0   # importa y publica en un solo paso
 packctl add sodium                   # último release compatible con Fabric + dependencias
 packctl add sodium@mc1.21.1-0.8.15-fabric
 packctl add ./mi-mod.jar             # jar local: se copia a local/ y se sube en la release
@@ -51,8 +53,10 @@ packctl update --apply               # los aplica y agrega dependencias nuevas
 packctl check                        # hashes, versiones, duplicados y dependencias (sin red)
 
 GITHUB_TOKEN="$(gh auth token)" packctl publish 1.1.0 --repo aleedt6/launcraft-pack
+packctl keygen --force              # nueva clave de firma (minisign Ed25519); imprime la clave pública para PACK_PUBLIC_KEY_BASE64
 ```
 
+- `import-mrpack <archivo.mrpack>` lee `modrinth.index.json` y `overrides/mods/` de una exportación de la app de Modrinth: los jars de Modrinth quedan como `source = "modrinth"`, los que no están en Modrinth se copian a `local/` (`source = "local"`, se suben como assets de la release) y los resource packs/shader packs indexados quedan fijados por URL (`source = "url"`). Los overrides de configuración no se importan (se informa cuántos se ignoraron). En el repo `launcraft-pack`, `publicar.ps1` / `publicar.sh` hacen importar, publicar, commit y push en un solo comando.
 - `--dir <carpeta>` (global) elige el proyecto; por defecto es el directorio actual.
 - Clave de firma: `--key <ruta>` o `LAUNCRAFT_PACK_KEY`; por defecto `~/.config/launcraft/keys/pack-signing.key` en Linux y `%APPDATA%\Launcraft\keys\pack-signing.key` en Windows. **Hacé copia de respaldo de esa clave privada.**
 

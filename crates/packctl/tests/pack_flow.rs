@@ -1,8 +1,10 @@
 mod support;
 
+use std::io::Write as _;
+
 use launcraft_packctl::{
-    ImportOptions, LockedMod, ModEntry, PackConfig, PackLock, PackctlError, Update, add_mod,
-    check_pack, import_instance, remove_mod, update_mods,
+    ImportOptions, LockedMod, ModEntry, MrpackReport, PackConfig, PackLock, PackctlError, Update,
+    add_mod, build_manifest, check_pack, import_instance, import_mrpack, remove_mod, update_mods,
 };
 use support::fixture::{fake_modrinth, sample_config};
 
@@ -253,4 +255,139 @@ async fn import_instance_matches_jars_by_hash_and_skips_unknown_files() {
     );
     let lock = PackLock::load(&dest).expect("lock");
     assert_eq!(check_pack(&config, &lock), Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn import_mrpack_pins_modrinth_mods_local_overrides_and_extra_files() {
+    let env = fake_modrinth().await;
+    let temp = tempfile::tempdir().expect("tempdir");
+    let (mut config, dir) = new_pack(&temp);
+    let mrpack_path = temp.path().join("EEEEEEEEEE 1.0.0.mrpack");
+    let index = mrpack_index(&env);
+    write_mrpack(&mrpack_path, &index);
+
+    let report = import_mrpack(&env.client, &mrpack_path, &dir, &mut config)
+        .await
+        .expect("import mrpack");
+
+    assert_eq!(
+        report,
+        MrpackReport {
+            modrinth: 3,
+            local: 1,
+            files: 1,
+            ignored_overrides: 1,
+        }
+    );
+    for expected in [
+        modrinth("modb", "1.1.0"),
+        modrinth("modc", "1.2.0"),
+        modrinth("modd", "0.5.0"),
+        ModEntry::Local {
+            path: "local/mi-mod-local.jar".to_owned(),
+        },
+    ] {
+        assert!(config.mods.contains(&expected), "missing {expected:?}");
+    }
+    let (pack_sha1, pack_sha512) = launcraft_packctl::hashes(b"resource-pack-bytes");
+    assert!(config.mods.contains(&ModEntry::Url {
+        path: "resourcepacks/Prueba.zip".to_owned(),
+        url: "https://cdn.modrinth.com/data/xyz/versions/1/Prueba.zip".to_owned(),
+        sha1: pack_sha1,
+        sha512: pack_sha512,
+        size: 19,
+    }));
+    assert_eq!(
+        std::fs::read(dir.join("local/mi-mod-local.jar")).expect("local jar"),
+        b"local-mod-bytes"
+    );
+    let lock = PackLock::load(&dir).expect("lock");
+    assert_eq!(lock.mods.len(), 5);
+    let manifest = build_manifest(
+        &config,
+        &lock,
+        &semver::Version::new(1, 1, 0),
+        "test/pack",
+        "v1.1.0",
+    )
+    .expect("manifest");
+    let extra = manifest
+        .files
+        .iter()
+        .find(|file| file.path == "resourcepacks/Prueba.zip")
+        .expect("extra file in manifest");
+    assert_eq!(
+        extra.url,
+        "https://cdn.modrinth.com/data/xyz/versions/1/Prueba.zip"
+    );
+    let local = manifest
+        .files
+        .iter()
+        .find(|file| file.path == "mods/mi-mod-local.jar")
+        .expect("local jar in manifest");
+    assert!(
+        local
+            .url
+            .ends_with("/releases/download/v1.1.0/mi-mod-local.jar")
+    );
+    assert_eq!(check_pack(&config, &lock), Vec::<String>::new());
+    assert_eq!(PackConfig::load(&dir).expect("reload"), config);
+}
+
+fn mrpack_index(env: &support::fixture::FakeModrinth) -> serde_json::Value {
+    let files: Vec<serde_json::Value> = [
+        ("modb-1.1.0.jar", "projB", "verB1"),
+        ("modc-1.2.0.jar", "projC", "verC1"),
+        ("modd-0.5.0.jar", "projD", "verD1"),
+    ]
+    .into_iter()
+    .map(|(name, project, version)| {
+        let bytes = &env.jars[name];
+        let (sha1, sha512) = launcraft_packctl::hashes(bytes);
+        serde_json::json!({
+            "path": format!("mods/{name}"),
+            "hashes": {"sha1": sha1, "sha512": sha512},
+            "fileSize": bytes.len(),
+            "downloads": [format!("https://cdn.modrinth.com/data/{project}/versions/{version}/{name}")]
+        })
+    })
+    .chain(std::iter::once({
+        let (sha1, sha512) = launcraft_packctl::hashes(b"resource-pack-bytes");
+        serde_json::json!({
+            "path": "resourcepacks/Prueba.zip",
+            "hashes": {"sha1": sha1, "sha512": sha512},
+            "fileSize": 19,
+            "downloads": ["https://cdn.modrinth.com/data/xyz/versions/1/Prueba.zip"]
+        })
+    }))
+    .collect();
+    serde_json::json!({
+        "formatVersion": 1,
+        "game": "minecraft",
+        "versionId": "1.0.0",
+        "name": "EEEEEEEEEE",
+        "dependencies": {"minecraft": "1.21.1", "fabric-loader": "0.20.1"},
+        "files": files
+    })
+}
+
+fn write_mrpack(path: &std::path::Path, index: &serde_json::Value) {
+    let file = std::fs::File::create(path).expect("create mrpack");
+    let mut writer = zip::ZipWriter::new(file);
+    let options =
+        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    writer
+        .start_file("modrinth.index.json", options)
+        .expect("index entry");
+    writer
+        .write_all(serde_json::to_string(index).expect("json").as_bytes())
+        .expect("write index");
+    for (name, bytes) in [
+        ("overrides/mods/mi-mod-local.jar", &b"local-mod-bytes"[..]),
+        ("overrides/config/moda.json", &b"{\"key\": true}"[..]),
+    ] {
+        writer.start_file(name, options).expect("override entry");
+        writer.write_all(bytes).expect("write override");
+    }
+    writer.finish().expect("finish mrpack");
 }

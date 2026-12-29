@@ -85,6 +85,19 @@ async fn resolve_entry(
             resolve_modrinth(client, &config.pack.minecraft, project, version).await
         }
         ModEntry::Local { path } => resolve_local(dir, path),
+        ModEntry::Url {
+            path,
+            url,
+            sha1,
+            sha512,
+            size,
+        } => Ok(LockedMod::Url {
+            path: path.clone(),
+            url: url.clone(),
+            sha1: sha1.clone(),
+            sha512: sha512.clone(),
+            size: *size,
+        }),
     }
 }
 
@@ -409,6 +422,10 @@ pub fn remove_mod(
             path != target
                 && Path::new(path).file_name().and_then(|name| name.to_str()) != Some(target)
         }
+        ModEntry::Url { path, .. } => {
+            path != target
+                && Path::new(path).file_name().and_then(|name| name.to_str()) != Some(target)
+        }
     });
     if config.mods.len() == before {
         return Err(PackctlError::ModNotFound(target.to_owned()));
@@ -424,6 +441,10 @@ pub fn remove_mod(
             .mods
             .iter()
             .any(|item| matches!(item, ModEntry::Local { path: pinned } if pinned == path)),
+        LockedMod::Url { path, .. } => config
+            .mods
+            .iter()
+            .any(|item| matches!(item, ModEntry::Url { path: pinned, .. } if pinned == path)),
     });
     let remaining: HashSet<&str> = lock.mods.iter().filter_map(LockedMod::project_id).collect();
     let mut messages = vec![format!("removed {target}")];
@@ -545,7 +566,7 @@ pub async fn import_instance(
     })
 }
 
-async fn project_slugs(
+pub(crate) async fn project_slugs(
     client: &ModrinthClient,
     matched: &HashMap<String, Version>,
 ) -> Result<HashMap<String, String>, PackctlError> {

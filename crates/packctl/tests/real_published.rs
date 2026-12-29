@@ -48,11 +48,20 @@ async fn verifies_the_live_release_manifest() {
     );
     assert_eq!(manifest.minecraft, "1.21.1");
     assert_eq!(manifest.fabric_loader, "0.20.1");
-    assert_eq!(manifest.files.len(), 62, "the imported pack has 62 mods");
     assert!(
         manifest
             .files
             .iter()
-            .all(|file| file.path.starts_with("mods/"))
+            .any(|file| file.path.starts_with("mods/")),
+        "the live manifest must install at least one mod"
     );
+    for file in &manifest.files {
+        assert!(
+            ["mods/", "resourcepacks/", "shaderpacks/"]
+                .iter()
+                .any(|prefix| file.path.starts_with(prefix)),
+            "unexpected file in the live manifest: {}",
+            file.path
+        );
+    }
 }

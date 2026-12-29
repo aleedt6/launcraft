@@ -16,7 +16,7 @@ pub struct PackLock {
     pub mods: Vec<LockedMod>,
 }
 
-/// A resolved file: either a pinned Modrinth version or a local jar.
+/// A resolved file: a pinned Modrinth version, a local jar or a pinned URL.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "source", rename_all = "lowercase")]
 pub enum LockedMod {
@@ -40,48 +40,63 @@ pub enum LockedMod {
         sha512: String,
         size: u64,
     },
+    Url {
+        path: String,
+        url: String,
+        sha1: String,
+        sha512: String,
+        size: u64,
+    },
 }
 
 impl LockedMod {
     pub fn filename(&self) -> &str {
         match self {
             Self::Modrinth { filename, .. } | Self::Local { filename, .. } => filename,
+            Self::Url { path, .. } => path.rsplit('/').next().unwrap_or(path),
         }
     }
 
     pub fn manifest_path(&self) -> String {
-        format!("mods/{}", self.filename())
+        match self {
+            Self::Url { path, .. } => path.clone(),
+            Self::Modrinth { .. } | Self::Local { .. } => format!("mods/{}", self.filename()),
+        }
     }
 
     pub fn sha512(&self) -> &str {
         match self {
-            Self::Modrinth { sha512, .. } | Self::Local { sha512, .. } => sha512,
+            Self::Modrinth { sha512, .. }
+            | Self::Local { sha512, .. }
+            | Self::Url { sha512, .. } => sha512,
         }
     }
 
     pub fn sha1(&self) -> &str {
         match self {
-            Self::Modrinth { sha1, .. } | Self::Local { sha1, .. } => sha1,
+            Self::Modrinth { sha1, .. } | Self::Local { sha1, .. } | Self::Url { sha1, .. } => sha1,
         }
     }
 
     pub fn size(&self) -> u64 {
         match self {
-            Self::Modrinth { size, .. } | Self::Local { size, .. } => *size,
+            Self::Modrinth { size, .. } | Self::Local { size, .. } | Self::Url { size, .. } => {
+                *size
+            }
         }
     }
 
     pub fn project_id(&self) -> Option<&str> {
         match self {
             Self::Modrinth { project_id, .. } => Some(project_id),
-            Self::Local { .. } => None,
+            Self::Local { .. } | Self::Url { .. } => None,
         }
     }
 
     pub fn requires(&self) -> &[String] {
         match self {
             Self::Modrinth { requires, .. } => requires,
-            Self::Local { .. } => &[],
+            Self::Local { .. } | Self::Url { .. } => &[],
         }
     }
 }

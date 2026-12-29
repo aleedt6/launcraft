@@ -69,6 +69,19 @@ fn check_membership(config: &PackConfig, lock: &PackLock, problems: &mut Vec<Str
                     ));
                 }
             }
+            ModEntry::Url {
+                path, sha512, sha1, ..
+            } => {
+                let resolved = lock.mods.iter().any(|entry| {
+                    matches!(entry, LockedMod::Url { path: locked, sha512: locked_512, sha1: locked_1, .. }
+                        if locked == path && locked_512 == sha512 && locked_1 == sha1)
+                });
+                if !resolved {
+                    problems.push(format!(
+                        "file {path} is not resolved in pack.lock.json; run packctl check"
+                    ));
+                }
+            }
         }
     }
     for entry in &lock.mods {
@@ -83,6 +96,10 @@ fn check_membership(config: &PackConfig, lock: &PackLock, problems: &mut Vec<Str
                 .mods
                 .iter()
                 .any(|item| matches!(item, ModEntry::Local { path: pinned } if pinned == path)),
+            LockedMod::Url { path, sha512, .. } => config.mods.iter().any(|item| {
+                matches!(item, ModEntry::Url { path: pinned, sha512: pinned_512, .. }
+                    if pinned == path && pinned_512 == sha512)
+            }),
         };
         if !expected {
             problems.push(format!(
@@ -110,9 +127,9 @@ fn check_dependencies(lock: &PackLock, problems: &mut Vec<String>) {
 fn check_hashes(lock: &PackLock, problems: &mut Vec<String>) {
     for entry in &lock.mods {
         let (sha1, sha512) = match entry {
-            LockedMod::Modrinth { sha1, sha512, .. } | LockedMod::Local { sha1, sha512, .. } => {
-                (sha1, sha512)
-            }
+            LockedMod::Modrinth { sha1, sha512, .. }
+            | LockedMod::Local { sha1, sha512, .. }
+            | LockedMod::Url { sha1, sha512, .. } => (sha1, sha512),
         };
         let valid_sha1 = sha1.len() == 40 && sha1.bytes().all(|byte| byte.is_ascii_hexdigit());
         let valid_sha512 = sha512.len() == 128
