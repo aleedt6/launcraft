@@ -843,7 +843,7 @@ mod tests {
 
     #[test]
     fn renders_opaque_pixels_on_a_transparent_background() {
-        let skin = SkinImage::placeholder();
+        let skin = SkinImage::default_skin(SkinModel::Classic);
         let output = render_default(&skin, SkinModel::Classic);
         assert_eq!(output.width, BUFFER_WIDTH);
         assert_eq!(output.height, BUFFER_HEIGHT);
@@ -863,7 +863,7 @@ mod tests {
 
     #[test]
     fn renders_are_deterministic_and_respond_to_pose_and_camera() {
-        let skin = SkinImage::placeholder();
+        let skin = SkinImage::default_skin(SkinModel::Classic);
         let first = render_default(&skin, SkinModel::Classic);
         let second = render_default(&skin, SkinModel::Classic);
         assert_eq!(first.pixels, second.pixels);
@@ -898,7 +898,7 @@ mod tests {
 
     #[test]
     fn slim_models_use_narrower_arms() {
-        let skin = SkinImage::placeholder();
+        let skin = SkinImage::default_skin(SkinModel::Classic);
         let classic = render_default(&skin, SkinModel::Classic);
         let slim = render_default(&skin, SkinModel::Slim);
         assert_ne!(classic.pixels, slim.pixels);

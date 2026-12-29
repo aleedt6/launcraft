@@ -31,7 +31,9 @@ fn profile_json(server: &FakeServer) -> Vec<u8> {
 #[tokio::test]
 async fn reads_the_active_skin_and_only_the_accounts_capes() {
     let server = FakeServer::start().await;
-    let skin_png = SkinImage::placeholder().to_png().expect("png");
+    let skin_png = SkinImage::default_skin(SkinModel::Classic)
+        .to_png()
+        .expect("png");
     server.route_status("/minecraft/profile", 200, profile_json(&server));
     server.route("/tex/new.png", skin_png.clone());
     let client = TexturesClient::new(endpoints(&server)).expect("client");
@@ -78,7 +80,7 @@ async fn uploads_a_normalized_skin_and_switches_capes() {
     server.route_status("/minecraft/profile/skins", 200, b"{\"id\":\"p\"}".to_vec());
     server.route_status("/minecraft/profile/capes/active", 200, b"{}".to_vec());
     let client = TexturesClient::new(endpoints(&server)).expect("client");
-    let skin = SkinImage::placeholder();
+    let skin = SkinImage::default_skin(SkinModel::Classic);
 
     client
         .upload_skin("mc-access", &skin, SkinModel::Slim)
@@ -110,7 +112,7 @@ async fn skin_upload_errors_are_reported_with_the_service_message() {
         b"{\"errorMessage\":\"Invalid skin file\"}".to_vec(),
     );
     let client = TexturesClient::new(endpoints(&server)).expect("client");
-    let skin = SkinImage::placeholder();
+    let skin = SkinImage::default_skin(SkinModel::Classic);
     let error = client
         .upload_skin("mc-access", &skin, SkinModel::Classic)
         .await

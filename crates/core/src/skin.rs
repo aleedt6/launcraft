@@ -6,6 +6,8 @@
 use std::fmt;
 use std::io::Cursor;
 
+use crate::accounts::SkinModel;
+
 /// Width and height of a normalized modern skin texture.
 pub const SKIN_WIDTH: usize = 64;
 pub const SKIN_HEIGHT: usize = 64;
@@ -179,117 +181,270 @@ impl SkinImage {
         })
     }
 
-    /// A small original placeholder skin (dark hair, teal shirt) used until a
-    /// real skin is available.
-    pub fn placeholder() -> Self {
+    /// Default skin for profiles without a custom texture: the classic Steve
+    /// for the Classic model and Alex for the Slim model.
+    pub fn default_skin(model: SkinModel) -> Self {
+        match model {
+            SkinModel::Classic => Self::steve(),
+            SkinModel::Slim => Self::alex(),
+        }
+    }
+
+    /// Classic Steve: brown hair, teal shirt, blue trousers and grey shoes.
+    pub fn steve() -> Self {
         let mut pixels = vec![0u8; SKIN_WIDTH * SKIN_HEIGHT * 4];
-        paint_head(&mut pixels);
-        paint_body(&mut pixels);
-        paint_limbs(&mut pixels);
+        let skin = rgb(0xB5, 0x88, 0x63);
+        let skin_shadow = rgb(0x9E, 0x73, 0x52);
+        let hair = rgb(0x3B, 0x26, 0x17);
+        let shirt = rgb(0x00, 0xA8, 0xA8);
+        let pants = rgb(0x3D, 0x3D, 0x9E);
+        let shoes = rgb(0x50, 0x50, 0x50);
+
+        let head = box_faces(0, 0, 8, 8, 8);
+        fill_faces(
+            &mut pixels,
+            &[head.top, head.right, head.left, head.back],
+            hair,
+        );
+        fill_rect(&mut pixels, head.bottom, skin);
+        fill_rows(&mut pixels, &[head.right, head.left, head.back], 6, 2, skin);
+        fill_rect(&mut pixels, head.front, skin);
+        paint_pattern(
+            &mut pixels,
+            head.front,
+            [
+                "HHHHHHHH", "HHHHHHHH", "HHSSSSHH", "HSSSSSSH", "SWISSWIS", "SSSNNSSS", "SSBBBBSS",
+                "SSSSSSSS",
+            ],
+            &[
+                ('H', hair),
+                ('S', skin),
+                ('W', rgb(0xF2, 0xF2, 0xF2)),
+                ('I', rgb(0x4B, 0x3B, 0x8F)),
+                ('N', skin_shadow),
+                ('B', rgb(0x6B, 0x4A, 0x33)),
+            ],
+        );
+
+        let body = box_faces(16, 16, 8, 12, 4);
+        fill_faces(
+            &mut pixels,
+            &[
+                body.top,
+                body.bottom,
+                body.right,
+                body.left,
+                body.front,
+                body.back,
+            ],
+            shirt,
+        );
+        // Small neck opening on the top of the shirt.
+        fill_local(&mut pixels, body.top, 3, 1, 2, 1, skin);
+
+        paint_arm(&mut pixels, &box_faces(40, 16, 4, 12, 4), shirt, skin);
+        paint_arm(&mut pixels, &box_faces(32, 48, 4, 12, 4), shirt, skin);
+        paint_leg(&mut pixels, &box_faces(0, 16, 4, 12, 4), pants, shoes);
+        paint_leg(&mut pixels, &box_faces(16, 48, 4, 12, 4), pants, shoes);
+        Self { pixels }
+    }
+
+    /// Alex: orange hair with a hair layer, green tunic with belt and brown trousers.
+    pub fn alex() -> Self {
+        let mut pixels = vec![0u8; SKIN_WIDTH * SKIN_HEIGHT * 4];
+        let skin = rgb(0xF2, 0xC4, 0x9F);
+        let skin_shadow = rgb(0xD8, 0xA3, 0x80);
+        let hair = rgb(0xD8, 0x76, 0x26);
+        let shirt = rgb(0x57, 0xA6, 0x4E);
+        let belt = rgb(0x8A, 0x5A, 0x2B);
+        let buckle = rgb(0xD9, 0xB2, 0x5B);
+        let pants = rgb(0x7A, 0x55, 0x32);
+        let shoes = rgb(0x4C, 0x4C, 0x50);
+
+        let head = box_faces(0, 0, 8, 8, 8);
+        fill_faces(&mut pixels, &[head.top, head.back], hair);
+        fill_faces(&mut pixels, &[head.right, head.left], hair);
+        fill_rows(&mut pixels, &[head.right, head.left], 6, 2, skin);
+        fill_rect(&mut pixels, head.bottom, skin);
+        fill_rect(&mut pixels, head.front, skin);
+        paint_pattern(
+            &mut pixels,
+            head.front,
+            [
+                "HHHHHHHH", "HHHHHHHH", "HHSSSSHH", "HSSSSSSH", "SWISSWIS", "SSSNNSSS", "SSRRRRSS",
+                "SSSSSSSS",
+            ],
+            &[
+                ('H', hair),
+                ('S', skin),
+                ('W', rgb(0xF2, 0xF2, 0xF2)),
+                ('I', rgb(0x3E, 0x8E, 0x4A)),
+                ('N', skin_shadow),
+                ('R', rgb(0xC9, 0x8A, 0x7A)),
+            ],
+        );
+        // Hair layer: side locks and the top of the head.
+        let hat = box_faces(32, 0, 8, 8, 8);
+        fill_faces(&mut pixels, &[hat.top, hat.back], hair);
+        fill_rows(&mut pixels, &[hat.right, hat.left], 0, 6, hair);
+        paint_pattern(
+            &mut pixels,
+            hat.front,
+            [
+                "HHHHHHHH", "HHHHHHHH", "H......H", "H......H", "H......H", "H......H", "........",
+                "........",
+            ],
+            &[('H', hair)],
+        );
+
+        let body = box_faces(16, 16, 8, 12, 4);
+        fill_faces(
+            &mut pixels,
+            &[
+                body.top,
+                body.bottom,
+                body.right,
+                body.left,
+                body.front,
+                body.back,
+            ],
+            shirt,
+        );
+        fill_rows(
+            &mut pixels,
+            &[body.right, body.left, body.front, body.back],
+            8,
+            2,
+            belt,
+        );
+        fill_rows(&mut pixels, &[body.front], 8, 2, belt);
+        fill_local(&mut pixels, body.front, 3, 8, 2, 2, buckle);
+        fill_local(&mut pixels, body.top, 3, 1, 2, 1, skin);
+        // Long hair falling over the back.
+        fill_rows(&mut pixels, &[body.back], 0, 6, hair);
+
+        paint_arm(&mut pixels, &box_faces(40, 16, 3, 12, 4), shirt, skin);
+        paint_arm(&mut pixels, &box_faces(32, 48, 3, 12, 4), shirt, skin);
+        paint_leg(&mut pixels, &box_faces(0, 16, 4, 12, 4), pants, shoes);
+        paint_leg(&mut pixels, &box_faces(16, 48, 4, 12, 4), pants, shoes);
         Self { pixels }
     }
 }
 
-const PLACEHOLDER_FACE: [[(u8, u8, u8); 8]; 8] = [
-    [(0x3A, 0x2A, 0x22); 8],
-    [(0x3A, 0x2A, 0x22); 8],
-    [
-        (0x3A, 0x2A, 0x22),
-        (0x3A, 0x2A, 0x22),
-        (0xC6, 0x96, 0x76),
-        (0xC6, 0x96, 0x76),
-        (0xC6, 0x96, 0x76),
-        (0xC6, 0x96, 0x76),
-        (0x3A, 0x2A, 0x22),
-        (0x3A, 0x2A, 0x22),
-    ],
-    [(0xC6, 0x96, 0x76); 8],
-    [
-        (0xC6, 0x96, 0x76),
-        (0xF2, 0xF2, 0xF2),
-        (0x4D, 0x3E, 0x8F),
-        (0xC6, 0x96, 0x76),
-        (0xC6, 0x96, 0x76),
-        (0xF2, 0xF2, 0xF2),
-        (0x4D, 0x3E, 0x8F),
-        (0xC6, 0x96, 0x76),
-    ],
-    [
-        (0xC6, 0x96, 0x76),
-        (0xC6, 0x96, 0x76),
-        (0xC6, 0x96, 0x76),
-        (0xB0, 0x7F, 0x62),
-        (0xB0, 0x7F, 0x62),
-        (0xC6, 0x96, 0x76),
-        (0xC6, 0x96, 0x76),
-        (0xC6, 0x96, 0x76),
-    ],
-    [
-        (0xC6, 0x96, 0x76),
-        (0xC6, 0x96, 0x76),
-        (0x7A, 0x4F, 0x45),
-        (0x7A, 0x4F, 0x45),
-        (0x7A, 0x4F, 0x45),
-        (0x7A, 0x4F, 0x45),
-        (0xC6, 0x96, 0x76),
-        (0xC6, 0x96, 0x76),
-    ],
-    [(0xC6, 0x96, 0x76); 8],
-];
+const fn rgb(r: u8, g: u8, b: u8) -> [u8; 4] {
+    [r, g, b, 0xFF]
+}
 
-fn paint(pixels: &mut [u8], x: usize, y: usize, w: usize, h: usize, color: [u8; 4]) {
-    for row in y..y + h {
-        for col in x..x + w {
+/// Texel rectangle `(x, y, width, height)` of one box face.
+type FaceRect = (usize, usize, usize, usize);
+
+/// The six texture rectangles of a box in the vanilla unwrap layout.
+struct BoxFaces {
+    top: FaceRect,
+    bottom: FaceRect,
+    right: FaceRect,
+    front: FaceRect,
+    left: FaceRect,
+    back: FaceRect,
+}
+
+fn box_faces(u: usize, v: usize, width: usize, height: usize, depth: usize) -> BoxFaces {
+    BoxFaces {
+        top: (u + depth, v, width, depth),
+        bottom: (u + depth + width, v, width, depth),
+        right: (u, v + depth, depth, height),
+        front: (u + depth, v + depth, width, height),
+        left: (u + depth + width, v + depth, depth, height),
+        back: (u + depth + width + depth, v + depth, width, height),
+    }
+}
+
+/// Paints a width×height rectangle inside a face, offset from its origin.
+fn fill_local(
+    pixels: &mut [u8],
+    rect: FaceRect,
+    dx: usize,
+    dy: usize,
+    width: usize,
+    height: usize,
+    color: [u8; 4],
+) {
+    fill_rect(pixels, (rect.0 + dx, rect.1 + dy, width, height), color);
+}
+
+fn fill_rect(pixels: &mut [u8], rect: FaceRect, color: [u8; 4]) {
+    for row in rect.1..rect.1 + rect.3 {
+        for col in rect.0..rect.0 + rect.2 {
             let index = (row * SKIN_WIDTH + col) * 4;
             pixels[index..index + 4].copy_from_slice(&color);
         }
     }
 }
 
-fn paint_head(pixels: &mut [u8]) {
-    let hair = [0x3A, 0x2A, 0x22, 0xFF];
-    let skin = [0xC6, 0x96, 0x76, 0xFF];
-    paint(pixels, 8, 0, 8, 8, hair);
-    paint(pixels, 16, 0, 8, 8, skin);
-    paint(pixels, 0, 8, 8, 8, hair);
-    paint(pixels, 8, 8, 8, 8, skin);
-    paint(pixels, 16, 8, 8, 8, hair);
-    paint(pixels, 24, 8, 8, 8, hair);
-    for (row, colors) in PLACEHOLDER_FACE.iter().enumerate() {
-        for (col, color) in colors.iter().enumerate() {
-            let index = ((8 + row) * SKIN_WIDTH + 8 + col) * 4;
-            pixels[index] = color.0;
-            pixels[index + 1] = color.1;
-            pixels[index + 2] = color.2;
-            pixels[index + 3] = 0xFF;
+fn fill_faces(pixels: &mut [u8], faces: &[FaceRect], color: [u8; 4]) {
+    for rect in faces {
+        fill_rect(pixels, *rect, color);
+    }
+}
+
+/// Paints rows starting at `dy` inside each face rectangle.
+fn fill_rows(pixels: &mut [u8], faces: &[FaceRect], dy: usize, rows: usize, color: [u8; 4]) {
+    for rect in faces {
+        fill_rect(pixels, (rect.0, rect.1 + dy, rect.2, rows), color);
+    }
+}
+
+/// Paints an 8-row character pattern inside `rect`; `.` leaves texels untouched.
+fn paint_pattern(pixels: &mut [u8], rect: FaceRect, rows: [&str; 8], palette: &[(char, [u8; 4])]) {
+    for (row, line) in rows.iter().enumerate() {
+        for (col, symbol) in line.chars().enumerate() {
+            if let Some((_, color)) = palette.iter().find(|(key, _)| *key == symbol) {
+                fill_rect(pixels, (rect.0 + col, rect.1 + row, 1, 1), *color);
+            }
         }
     }
 }
 
-fn paint_body(pixels: &mut [u8]) {
-    let shirt = [0x3E, 0x7C, 0x8C, 0xFF];
-    paint(pixels, 20, 16, 8, 4, shirt);
-    paint(pixels, 28, 16, 8, 4, shirt);
-    paint(pixels, 16, 20, 4, 12, shirt);
-    paint(pixels, 20, 20, 8, 12, shirt);
-    paint(pixels, 28, 20, 4, 12, shirt);
-    paint(pixels, 32, 20, 8, 12, shirt);
+fn paint_arm(pixels: &mut [u8], faces: &BoxFaces, sleeve: [u8; 4], skin: [u8; 4]) {
+    fill_rect(pixels, faces.top, sleeve);
+    fill_rect(pixels, faces.bottom, skin);
+    fill_faces(
+        pixels,
+        &[faces.right, faces.front, faces.left, faces.back],
+        sleeve,
+    );
+    fill_rows(
+        pixels,
+        &[faces.right, faces.front, faces.left, faces.back],
+        4,
+        8,
+        skin,
+    );
 }
 
-fn paint_limbs(pixels: &mut [u8]) {
-    let sleeve = [0x34, 0x69, 0x77, 0xFF];
-    let pants = [0x2E, 0x3A, 0x59, 0xFF];
-    let shoes = [0x24, 0x24, 0x28, 0xFF];
-    for (x, y) in [(44, 16), (36, 48)] {
-        paint(pixels, x, y, 4, 4, sleeve);
-        paint(pixels, x - 4, y + 4, 16, 12, sleeve);
-    }
-    for (x, y) in [(0, 16), (16, 48)] {
-        paint(pixels, x + 4, y, 4, 4, pants);
-        paint(pixels, x, y + 4, 16, 12, pants);
-        paint(pixels, x, y + 11, 16, 5, shoes);
-    }
+fn paint_leg(pixels: &mut [u8], faces: &BoxFaces, pants: [u8; 4], shoes: [u8; 4]) {
+    fill_faces(
+        pixels,
+        &[
+            faces.top,
+            faces.bottom,
+            faces.right,
+            faces.front,
+            faces.left,
+            faces.back,
+        ],
+        pants,
+    );
+    fill_rect(pixels, faces.bottom, shoes);
+    fill_rows(
+        pixels,
+        &[faces.right, faces.front, faces.left, faces.back],
+        9,
+        3,
+        shoes,
+    );
 }
+
 /// Converts a 0..=255 float channel to a byte after clamping.
 #[expect(
     clippy::cast_possible_truncation,
@@ -299,7 +454,6 @@ fn paint_limbs(pixels: &mut [u8]) {
 fn byte(value: f32) -> u8 {
     value.round().clamp(0.0, 255.0) as u8
 }
-
 fn to_rgba(
     raw: &[u8],
     color_type: png::ColorType,
@@ -442,10 +596,24 @@ mod tests {
     }
 
     #[test]
-    fn placeholder_skin_is_valid_and_opaque_on_the_face() {
-        let skin = SkinImage::placeholder();
-        let face = skin.face_rgba();
-        assert!(face.chunks(4).all(|px| px[3] == 255));
-        assert!(!skin.has_hat_layer());
+    fn default_skins_are_steve_and_alex_with_opaque_faces() {
+        let steve = SkinImage::default_skin(SkinModel::Classic);
+        assert!(steve.face_rgba().chunks(4).all(|px| px[3] == 255));
+        assert!(!steve.has_hat_layer());
+        let alex = SkinImage::default_skin(SkinModel::Slim);
+        assert!(alex.face_rgba().chunks(4).all(|px| px[3] == 255));
+        assert!(alex.has_hat_layer());
+        assert_ne!(steve.face_rgba(), alex.face_rgba());
+        assert_eq!(SkinImage::default_skin(SkinModel::Slim), SkinImage::alex());
+
+        // Torso textures keep their clothing colors: teal shirt for Steve,
+        // green tunic with belt and buckle for Alex, hair on Alex's back.
+        assert_eq!(steve.texel(24, 26), [0x00, 0xA8, 0xA8, 0xFF]);
+        assert_eq!(steve.texel(5, 26), [0x3D, 0x3D, 0x9E, 0xFF]);
+        assert_eq!(steve.texel(5, 30), [0x50, 0x50, 0x50, 0xFF]);
+        assert_eq!(alex.texel(24, 22), [0x57, 0xA6, 0x4E, 0xFF]);
+        assert_eq!(alex.texel(21, 28), [0x8A, 0x5A, 0x2B, 0xFF]);
+        assert_eq!(alex.texel(24, 29), [0xD9, 0xB2, 0x5B, 0xFF]);
+        assert_eq!(alex.texel(36, 21), [0xD8, 0x76, 0x26, 0xFF]);
     }
 }

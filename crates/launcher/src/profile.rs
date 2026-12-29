@@ -200,10 +200,15 @@ impl Default for ProfileUi {
     }
 }
 
-/// Shared placeholder skin used when an account has no cached texture yet.
-pub fn placeholder_skin() -> Arc<SkinImage> {
-    static SKIN: OnceLock<Arc<SkinImage>> = OnceLock::new();
-    Arc::clone(SKIN.get_or_init(|| Arc::new(SkinImage::placeholder())))
+/// Shared default skin used when an account has no custom texture yet: Steve
+/// for the Classic model and Alex for the Slim model.
+pub fn default_skin(model: SkinModel) -> Arc<SkinImage> {
+    static CLASSIC: OnceLock<Arc<SkinImage>> = OnceLock::new();
+    static SLIM: OnceLock<Arc<SkinImage>> = OnceLock::new();
+    match model {
+        SkinModel::Classic => Arc::clone(CLASSIC.get_or_init(|| Arc::new(SkinImage::steve()))),
+        SkinModel::Slim => Arc::clone(SLIM.get_or_init(|| Arc::new(SkinImage::alex()))),
+    }
 }
 
 impl Launcher {
@@ -247,19 +252,23 @@ impl Launcher {
                 let overlay = self.profile.viewer.overlay && skin.has_hat_layer();
                 return (Arc::clone(skin), self.profile.add_model, overlay);
             }
-            return (placeholder_skin(), self.profile.add_model, false);
+            return (
+                default_skin(self.profile.add_model),
+                self.profile.add_model,
+                false,
+            );
         }
         if let Some(account) = self.accounts.selected_account() {
             let skin = self
                 .skins
                 .get(&account.id)
                 .cloned()
-                .unwrap_or_else(placeholder_skin);
+                .unwrap_or_else(|| default_skin(account.skin_model));
             let overlay = self.profile.viewer.overlay && skin.has_hat_layer();
             return (skin, account.skin_model, overlay);
         }
-        let skin = placeholder_skin();
-        (Arc::clone(&skin), SkinModel::Classic, false)
+        let skin = default_skin(SkinModel::Classic);
+        (skin, SkinModel::Classic, false)
     }
 
     /// Re-renders the viewer frame when something changed and it is visible.
@@ -436,6 +445,10 @@ impl Launcher {
     }
 
     pub(crate) fn set_profile_view(&mut self, view: ProfileView, now: Instant) {
+        if self.profile.dropdown_open {
+            self.profile.dropdown_open = false;
+            self.motion.set_dropdown(false, now);
+        }
         if self.profile.view == view {
             return;
         }
@@ -817,7 +830,7 @@ impl Launcher {
                 .skins
                 .get(&account.id)
                 .cloned()
-                .unwrap_or_else(placeholder_skin);
+                .unwrap_or_else(|| default_skin(account.skin_model));
             self.profile.pending = Some(PendingSkin {
                 target: account.id.clone(),
                 png: None,

@@ -6,23 +6,32 @@ use std::sync::{Arc, OnceLock};
 use iced::widget::Canvas;
 use iced::widget::canvas::{self, Frame, Geometry, Path};
 use iced::{Color, Element, Length, Point, Renderer, Size, Theme, mouse};
-use launcraft_core::SkinImage;
+use launcraft_core::{SkinImage, SkinModel};
 
 use crate::app::Message;
 
-fn placeholder_face() -> Arc<[u8]> {
-    static FACE: OnceLock<Arc<[u8]>> = OnceLock::new();
-    Arc::clone(FACE.get_or_init(|| Arc::from(SkinImage::placeholder().face_rgba())))
-}
-
-/// 8×8 RGBA face of a skin (base face with the hat layer already composited).
-pub fn face_of(skin: Option<&Arc<SkinImage>>) -> Arc<[u8]> {
-    match skin {
-        Some(skin) => Arc::from(skin.face_rgba()),
-        None => placeholder_face(),
+fn default_face(model: SkinModel) -> Arc<[u8]> {
+    static CLASSIC: OnceLock<Arc<[u8]>> = OnceLock::new();
+    static SLIM: OnceLock<Arc<[u8]>> = OnceLock::new();
+    match model {
+        SkinModel::Classic => {
+            Arc::clone(CLASSIC.get_or_init(|| Arc::from(SkinImage::steve().face_rgba())))
+        }
+        SkinModel::Slim => {
+            Arc::clone(SLIM.get_or_init(|| Arc::from(SkinImage::alex().face_rgba())))
+        }
     }
 }
 
+/// 8×8 RGBA face of a skin (base face with the hat layer already composited).
+/// Without a cached skin it falls back to the default Steve (Classic) or Alex
+/// (Slim) face.
+pub fn face_of(skin: Option<&Arc<SkinImage>>, model: SkinModel) -> Arc<[u8]> {
+    match skin {
+        Some(skin) => Arc::from(skin.face_rgba()),
+        None => default_face(model),
+    }
+}
 /// Square Minecraft head avatar.
 pub struct Avatar {
     face: Arc<[u8]>,

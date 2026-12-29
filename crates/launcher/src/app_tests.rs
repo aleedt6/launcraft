@@ -40,7 +40,9 @@ fn simulator(state: &Launcher) -> Simulator<'_, Message> {
 }
 
 fn png_skin() -> Vec<u8> {
-    SkinImage::placeholder().to_png().expect("png")
+    SkinImage::default_skin(SkinModel::Classic)
+        .to_png()
+        .expect("png")
 }
 
 fn offline_account(name: &str, model: SkinModel) -> Account {
@@ -1257,6 +1259,75 @@ fn reduced_motion_skips_viewer_and_sheet_animations() {
     assert!(state.viewer_on_screen(Instant::now()));
     assert!(!state.viewer_wants_frames(Instant::now()));
     assert!(state.profile.viewer.frame.is_some());
+}
+
+// ── Default skins & navigation ───────────────────────────────────────────────
+
+#[test]
+fn offline_profiles_without_a_skin_use_steve_or_alex() {
+    let (mut state, _temp) = test_state();
+    let id = select_offline(&mut state, "Alex", SkinModel::Classic);
+    state.settle_animations();
+    let (skin, model, _) = state.viewer_subject();
+    assert_eq!(model, SkinModel::Classic);
+    assert_eq!(*skin, SkinImage::steve());
+    assert_ne!(
+        crate::avatar::face_of(None, SkinModel::Classic),
+        crate::avatar::face_of(None, SkinModel::Slim)
+    );
+
+    // Switching the offline profile to the Slim model previews Alex.
+    let _ = state.update(Message::AccountMenuChoice(
+        id.clone(),
+        MenuChoice::ChangeModel,
+    ));
+    let (skin, model, _) = state.viewer_subject();
+    assert_eq!(model, SkinModel::Slim);
+    assert_eq!(*skin, SkinImage::alex());
+    assert_eq!(
+        crate::avatar::face_of(None, SkinModel::Slim).as_ref(),
+        SkinImage::alex().face_rgba().as_slice()
+    );
+}
+
+#[test]
+fn choosing_add_account_from_the_dropdown_closes_the_menu() {
+    let (mut state, _temp) = test_state();
+    let _ = select_offline(&mut state, "Alex", SkinModel::Classic);
+    let _ = state.update(Message::OpenProfile);
+    state.settle_animations();
+    let _ = state.update(Message::ToggleDropdown);
+    state.settle_animations();
+    assert!(state.profile.dropdown_open);
+
+    let _ = state.update(Message::ProfileView(ProfileView::AddAccount));
+    assert_eq!(state.profile.view, ProfileView::AddAccount);
+    assert!(!state.profile.dropdown_open, "the account menu must close");
+    state.settle_animations();
+    assert_eq!(
+        crate::motion::t(&state.motion.dropdown, Instant::now()),
+        0.0
+    );
+
+    // The options underneath are clickable right away.
+    let messages: Vec<Message> = {
+        let mut ui = simulator(&state);
+        assert!(ui.find("Iniciar sesión con Microsoft").is_ok());
+        assert!(ui.find("Crear perfil sin conexión").is_ok());
+        ui.click("Iniciar sesión con Microsoft")
+            .expect("click Microsoft sign in");
+        ui.into_messages().collect()
+    };
+    assert!(
+        messages
+            .iter()
+            .any(|message| matches!(message, Message::AddMicrosoft)),
+        "unexpected messages: {messages:?}"
+    );
+    for message in messages {
+        let _ = state.update(message);
+    }
+    assert!(state.profile.activity.auth_busy);
 }
 
 // ── Snapshots ────────────────────────────────────────────────────────────────

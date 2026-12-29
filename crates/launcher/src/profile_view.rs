@@ -43,7 +43,7 @@ pub(crate) fn footer_chip(state: &Launcher, fade: f32, now: Instant) -> Element<
     let (face_pixels, name, detail, dot_color, dim) = match selected_account {
         Some(account) => {
             let skin = state.skins.get(&account.id);
-            let head = avatar::face_of(skin);
+            let head = avatar::face_of(skin, account.skin_model);
             let needs_login = account.is_microsoft() && account.auth == AuthState::NeedsLogin;
             let (detail, dot) = if restoring {
                 ("Comprobando sesión…".to_owned(), styles::TEXT_SECONDARY)
@@ -63,14 +63,14 @@ pub(crate) fn footer_chip(state: &Launcher, fade: f32, now: Instant) -> Element<
             )
         }
         None if restoring => (
-            avatar::face_of(None),
+            avatar::face_of(None, SkinModel::Classic),
             "Comprobando sesión…".to_owned(),
             String::new(),
             styles::TEXT_SECONDARY,
             0.55,
         ),
         None => (
-            avatar::face_of(None),
+            avatar::face_of(None, SkinModel::Classic),
             "sin cuenta".to_owned(),
             if state.accounts.accounts.is_empty() {
                 String::new()
@@ -482,7 +482,7 @@ fn main_view(state: &Launcher, now: Instant) -> Element<'_, Message> {
 
 fn selector<'a>(state: &'a Launcher, account: &'a Account, _now: Instant) -> Element<'a, Message> {
     let skin = state.skins.get(&account.id);
-    let face = avatar::face_of(skin);
+    let face = avatar::face_of(skin, account.skin_model);
     let mut detail: Element<'a, Message> = text(
         if account.is_microsoft() && account.auth == AuthState::NeedsLogin {
             "Volver a iniciar sesión"
@@ -657,7 +657,7 @@ fn dropdown_layer(state: &Launcher, now: Instant) -> Element<'_, Message> {
     let selected_id = state.accounts.selected.clone();
     for account in state.accounts.by_recent() {
         let is_selected = selected_id.as_deref() == Some(account.id.as_str());
-        let face = avatar::face_of(state.skins.get(&account.id));
+        let face = avatar::face_of(state.skins.get(&account.id), account.skin_model);
         let mut sub = account.kind.label().to_owned();
         let mut sub_color = styles::TEXT_SECONDARY;
         if account.is_microsoft() && state.restoring.contains(&account.id) {
@@ -1311,7 +1311,7 @@ fn accounts_view(state: &Launcher, now: Instant) -> Element<'_, Message> {
 fn account_row<'a>(state: &'a Launcher, account: &'a Account) -> Element<'a, Message> {
     let id = account.id.clone();
     let selected = state.accounts.selected.as_deref() == Some(id.as_str());
-    let face = avatar::face_of(state.skins.get(&account.id));
+    let face = avatar::face_of(state.skins.get(&account.id), account.skin_model);
     let mut sub = account.kind.label().to_owned();
     let mut sub_color = styles::TEXT_SECONDARY;
     if account.is_microsoft() && state.restoring.contains(&account.id) {
