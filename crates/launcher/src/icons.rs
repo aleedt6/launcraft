@@ -95,6 +95,13 @@ pub enum Glyph {
     Folder,
     Microsoft,
     ArrowLeft,
+    ChevronRight,
+    ChevronDown,
+    Close,
+    Check,
+    Plus,
+    Dots,
+    Image,
 }
 
 /// Monochrome 16-unit glyph rendered at `size` pixels.
@@ -113,6 +120,10 @@ pub fn glyph<'a>(glyph: Glyph, color: Color, size: f32) -> Element<'a, Message> 
 impl canvas::Program<Message> for GlyphIcon {
     type State = ();
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "all monochrome glyph paths are described in one place"
+    )]
     fn draw(
         &self,
         _state: &(),
@@ -161,6 +172,72 @@ impl canvas::Program<Message> for GlyphIcon {
                 frame.stroke(&head, round_stroke(self.color, (1.5 * s).max(1.0)));
                 let shaft = Path::line(point(5.2, 8.0), point(12.4, 8.0));
                 frame.stroke(&shaft, round_stroke(self.color, (1.5 * s).max(1.0)));
+            }
+            Glyph::ChevronRight => {
+                let path = Path::new(|builder| {
+                    builder.move_to(point(6.0, 3.6));
+                    builder.line_to(point(10.4, 8.0));
+                    builder.line_to(point(6.0, 12.4));
+                });
+                frame.stroke(&path, round_stroke(self.color, (1.5 * s).max(1.0)));
+            }
+            Glyph::ChevronDown => {
+                let path = Path::new(|builder| {
+                    builder.move_to(point(3.6, 6.0));
+                    builder.line_to(point(8.0, 10.4));
+                    builder.line_to(point(12.4, 6.0));
+                });
+                frame.stroke(&path, round_stroke(self.color, (1.5 * s).max(1.0)));
+            }
+            Glyph::Close => {
+                let path = Path::new(|builder| {
+                    builder.move_to(point(4.0, 4.0));
+                    builder.line_to(point(12.0, 12.0));
+                    builder.move_to(point(12.0, 4.0));
+                    builder.line_to(point(4.0, 12.0));
+                });
+                frame.stroke(&path, round_stroke(self.color, (1.5 * s).max(1.0)));
+            }
+            Glyph::Check => {
+                let path = Path::new(|builder| {
+                    builder.move_to(point(3.2, 8.4));
+                    builder.line_to(point(6.6, 11.8));
+                    builder.line_to(point(12.8, 4.6));
+                });
+                frame.stroke(&path, round_stroke(self.color, (1.7 * s).max(1.0)));
+            }
+            Glyph::Plus => {
+                let path = Path::new(|builder| {
+                    builder.move_to(point(8.0, 3.4));
+                    builder.line_to(point(8.0, 12.6));
+                    builder.move_to(point(3.4, 8.0));
+                    builder.line_to(point(12.6, 8.0));
+                });
+                frame.stroke(&path, round_stroke(self.color, (1.5 * s).max(1.0)));
+            }
+            Glyph::Dots => {
+                for center in [3.4_f32, 8.0, 12.6] {
+                    let dot = Path::circle(point(center, 8.0), (1.25 * s).max(0.9));
+                    frame.fill(&dot, self.color);
+                }
+            }
+            Glyph::Image => {
+                let frame_path = Path::rounded_rectangle(
+                    point(2.0, 3.4),
+                    Size::new(12.0 * s, 9.2 * s),
+                    Radius::from(1.8 * s),
+                );
+                frame.stroke(&frame_path, round_stroke(self.color, (1.35 * s).max(1.0)));
+                let dot = Path::circle(point(5.6, 6.6), (1.1 * s).max(0.8));
+                frame.fill(&dot, self.color);
+                let hills = Path::new(|builder| {
+                    builder.move_to(point(3.4, 11.2));
+                    builder.line_to(point(6.6, 8.4));
+                    builder.line_to(point(8.8, 10.2));
+                    builder.line_to(point(10.6, 8.8));
+                    builder.line_to(point(12.6, 10.8));
+                });
+                frame.stroke(&hills, round_stroke(self.color, (1.2 * s).max(0.9)));
             }
         }
         vec![frame.into_geometry()]

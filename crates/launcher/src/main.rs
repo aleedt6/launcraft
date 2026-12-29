@@ -1,9 +1,13 @@
 mod app;
+mod avatar;
 mod icons;
 mod motion;
 mod prefs;
 mod primary;
+mod profile;
+mod profile_view;
 mod scene;
+mod skin3d;
 mod styles;
 mod view;
 mod worker;

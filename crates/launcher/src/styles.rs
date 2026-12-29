@@ -6,6 +6,7 @@
 
 use iced::border::Radius;
 use iced::font::{Family, Weight};
+use iced::widget::scrollable::{self, AutoScroll, Rail, Scroller};
 use iced::widget::{button, container, text_input};
 use iced::{Background, Border, Color, Font, Shadow, Theme, Vector};
 
@@ -153,14 +154,14 @@ pub fn secondary_button(fade_amount: f32) -> impl Fn(&Theme, button::Status) -> 
     }
 }
 
-/// Text action with a soft hover surface ("Abrir carpeta", "Volver", "Cancelar").
-pub fn ghost_button(fade_amount: f32) -> impl Fn(&Theme, button::Status) -> button::Style {
+/// Destructive confirmation action ("Eliminar cuenta").
+pub fn danger_button(fade_amount: f32) -> impl Fn(&Theme, button::Status) -> button::Style {
     move |_theme, status| {
         let (background, text_color) = match status {
-            button::Status::Active => (Color::TRANSPARENT, TEXT_SECONDARY),
-            button::Status::Hovered => (rgba(255, 255, 255, 0x10), TEXT),
-            button::Status::Pressed => (rgba(255, 255, 255, 0x1C), TEXT),
-            button::Status::Disabled => (Color::TRANSPARENT, TEXT_DIM),
+            button::Status::Active => (DANGER, ON_ACCENT),
+            button::Status::Hovered => (rgba(0xF0, 0x9A, 0x8C, 0xFF), ON_ACCENT),
+            button::Status::Pressed => (rgba(0xC9, 0x6F, 0x62, 0xFF), ON_ACCENT),
+            button::Status::Disabled => (SURFACE_HOVER, TEXT_DIM),
         };
         button::Style {
             background: Some(fill(background, fade_amount)),
@@ -170,14 +171,13 @@ pub fn ghost_button(fade_amount: f32) -> impl Fn(&Theme, button::Status) -> butt
         }
     }
 }
-
-/// Footer account chip.
-pub fn chip_button(fade_amount: f32) -> impl Fn(&Theme, button::Status) -> button::Style {
+/// Text action with a soft hover surface ("Abrir carpeta", "Volver", "Cancelar").
+pub fn ghost_button(fade_amount: f32) -> impl Fn(&Theme, button::Status) -> button::Style {
     move |_theme, status| {
         let (background, text_color) = match status {
             button::Status::Active => (Color::TRANSPARENT, TEXT_SECONDARY),
-            button::Status::Hovered => (rgba(255, 255, 255, 0x0E), TEXT),
-            button::Status::Pressed => (rgba(255, 255, 255, 0x18), TEXT),
+            button::Status::Hovered => (rgba(255, 255, 255, 0x10), TEXT),
+            button::Status::Pressed => (rgba(255, 255, 255, 0x1C), TEXT),
             button::Status::Disabled => (Color::TRANSPARENT, TEXT_DIM),
         };
         button::Style {
@@ -205,5 +205,173 @@ pub fn name_input(fade_amount: f32) -> impl Fn(&Theme, text_input::Status) -> te
             value: fade(TEXT, fade_amount),
             selection: fade(with_alpha(ACCENT, 0.45), fade_amount),
         }
+    }
+}
+
+// ── Profile panel ────────────────────────────────────────────────────────────
+
+/// Width of the profile side panel.
+pub const PANEL_WIDTH: f32 = 384.0;
+/// Opaque dark surface of the panel.
+pub const PANEL_BG: Color = rgba(0x0C, 0x0E, 0x10, 0xF7);
+
+pub fn profile_panel(_theme: &Theme) -> container::Style {
+    container::Style {
+        background: Some(Background::Color(PANEL_BG)),
+        border: Border {
+            color: rgba(255, 255, 255, 0x14),
+            width: 1.0,
+            radius: Radius::from(0.0),
+        },
+        shadow: Shadow {
+            color: Color::from_rgba(0.0, 0.0, 0.0, 0.55),
+            offset: Vector::new(12.0, 0.0),
+            blur_radius: 40.0,
+        },
+        ..container::Style::default()
+    }
+}
+
+/// Account selector at the top of the panel.
+pub fn selector_button(fade_amount: f32) -> impl Fn(&Theme, button::Status) -> button::Style {
+    move |_theme, status| {
+        let (background, border) = match status {
+            button::Status::Active => (rgba(0x12, 0x14, 0x16, 0xF0), HAIRLINE),
+            button::Status::Hovered => (rgba(0x1B, 0x1E, 0x20, 0xFF), HAIRLINE_STRONG),
+            button::Status::Pressed => (SURFACE, HAIRLINE_STRONG),
+            button::Status::Disabled => (rgba(0x12, 0x14, 0x16, 0xC0), HAIRLINE),
+        };
+        button::Style {
+            background: Some(fill(background, fade_amount)),
+            text_color: fade(TEXT, fade_amount),
+            border: inset(border, fade_amount, RADIUS_LG),
+            ..button::Style::default()
+        }
+    }
+}
+
+/// Large choice row ("Iniciar sesión con Microsoft", "Crear perfil sin conexión").
+pub fn option_row(fade_amount: f32) -> impl Fn(&Theme, button::Status) -> button::Style {
+    move |_theme, status| {
+        let (background, border) = match status {
+            button::Status::Active => (rgba(0x12, 0x14, 0x16, 0xE6), HAIRLINE),
+            button::Status::Hovered => (rgba(0x1B, 0x1E, 0x20, 0xFF), HAIRLINE_STRONG),
+            button::Status::Pressed => (SURFACE, HAIRLINE_STRONG),
+            button::Status::Disabled => (rgba(0x12, 0x14, 0x16, 0xB0), HAIRLINE),
+        };
+        button::Style {
+            background: Some(fill(background, fade_amount)),
+            text_color: fade(TEXT, fade_amount),
+            border: inset(border, fade_amount, RADIUS_LG),
+            ..button::Style::default()
+        }
+    }
+}
+
+/// Small square icon action (close, back, three dots).
+pub fn icon_button(fade_amount: f32) -> impl Fn(&Theme, button::Status) -> button::Style {
+    move |_theme, status| {
+        let (background, text_color) = match status {
+            button::Status::Active => (Color::TRANSPARENT, TEXT_SECONDARY),
+            button::Status::Hovered => (rgba(255, 255, 255, 0x10), TEXT),
+            button::Status::Pressed => (rgba(255, 255, 255, 0x1E), TEXT),
+            button::Status::Disabled => (Color::TRANSPARENT, TEXT_DIM),
+        };
+        button::Style {
+            background: Some(fill(background, fade_amount)),
+            text_color: fade(text_color, fade_amount),
+            border: inset(Color::TRANSPARENT, fade_amount, RADIUS_SM),
+            ..button::Style::default()
+        }
+    }
+}
+
+/// Row of the contextual account menu.
+pub fn menu_item(
+    fade_amount: f32,
+    danger: bool,
+) -> impl Fn(&Theme, button::Status) -> button::Style {
+    move |_theme, status| {
+        let base = if danger { DANGER } else { TEXT_SECONDARY };
+        let (background, text_color) = match status {
+            button::Status::Active => (Color::TRANSPARENT, base),
+            button::Status::Hovered => (
+                if danger {
+                    rgba(0xE8, 0x86, 0x78, 0x16)
+                } else {
+                    rgba(255, 255, 255, 0x0E)
+                },
+                if danger { DANGER } else { TEXT },
+            ),
+            button::Status::Pressed => (rgba(255, 255, 255, 0x18), TEXT),
+            button::Status::Disabled => (Color::TRANSPARENT, TEXT_DIM),
+        };
+        button::Style {
+            background: Some(fill(background, fade_amount)),
+            text_color: fade(text_color, fade_amount),
+            border: inset(Color::TRANSPARENT, fade_amount, RADIUS_SM),
+            ..button::Style::default()
+        }
+    }
+}
+
+/// One option of a segmented toggle (skin model, viewer pose, authentication).
+pub fn segment_button(
+    fade_amount: f32,
+    active: bool,
+) -> impl Fn(&Theme, button::Status) -> button::Style {
+    move |_theme, status| {
+        let (background, text_color) = if active {
+            (rgba(0x83, 0xCE, 0x72, 0x24), ACCENT)
+        } else {
+            match status {
+                button::Status::Active => (Color::TRANSPARENT, TEXT_SECONDARY),
+                button::Status::Hovered => (rgba(255, 255, 255, 0x0C), TEXT),
+                button::Status::Pressed => (rgba(255, 255, 255, 0x16), TEXT),
+                button::Status::Disabled => (Color::TRANSPARENT, TEXT_DIM),
+            }
+        };
+        let border = if active {
+            rgba(0x83, 0xCE, 0x72, 0x66)
+        } else {
+            Color::TRANSPARENT
+        };
+        button::Style {
+            background: Some(fill(background, fade_amount)),
+            text_color: fade(text_color, fade_amount),
+            border: inset(border, fade_amount, RADIUS_SM),
+            ..button::Style::default()
+        }
+    }
+}
+
+/// Slim scroll area for the panel contents.
+pub fn scroll_area(_theme: &Theme, _status: scrollable::Status) -> scrollable::Style {
+    let rail = Rail {
+        background: None,
+        border: Border::default(),
+        scroller: Scroller {
+            background: Background::Color(rgba(255, 255, 255, 0x26)),
+            border: Border {
+                radius: Radius::from(3.0),
+                ..Border::default()
+            },
+        },
+    };
+    scrollable::Style {
+        container: container::Style::default(),
+        vertical_rail: rail,
+        horizontal_rail: rail,
+        gap: None,
+        auto_scroll: AutoScroll {
+            background: Background::Color(rgba(0x13, 0x15, 0x16, 0xF2)),
+            border: Border {
+                color: HAIRLINE_STRONG,
+                width: 1.0,
+                radius: Radius::from(RADIUS_MD),
+            },
+            shadow: Shadow::default(),
+            icon: TEXT_SECONDARY,
+        },
     }
 }

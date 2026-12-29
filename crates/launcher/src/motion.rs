@@ -17,6 +17,16 @@ pub const DUR_HOVER_MS: u64 = 140;
 pub const DUR_STATE_MS: u64 = 280;
 /// First appearance of the window content.
 pub const DUR_ENTER_MS: u64 = 440;
+/// Profile panel slide (open and close).
+pub const DUR_SHEET_MS: u64 = 300;
+/// Internal transition between panel views.
+pub const DUR_VIEW_MS: u64 = 200;
+/// Account dropdown menu.
+pub const DUR_DROPDOWN_MS: u64 = 180;
+/// Floating toast notification.
+pub const DUR_TOAST_MS: u64 = 220;
+/// Footer profile chip hover.
+pub const DUR_CHIP_MS: u64 = 140;
 
 fn bezier_component(t: f32, p1: f32, p2: f32) -> f32 {
     let inv = 1.0 - t;
@@ -92,6 +102,16 @@ pub struct Motion {
     pub panel: Animation<bool>,
     /// Morph between the accent action and the quiet busy/restoring surface.
     pub calm: Animation<bool>,
+    /// Profile panel slide.
+    pub sheet: Animation<bool>,
+    /// Account dropdown inside the panel.
+    pub dropdown: Animation<bool>,
+    /// Internal panel view transition.
+    pub view: Animation<bool>,
+    /// Toast notification.
+    pub toast: Animation<bool>,
+    /// Footer profile chip hover.
+    pub chip: Animation<bool>,
     /// Smoothed install percentage (0..100).
     pub progress: Animation<f32>,
     /// Reduced motion: transitions jump straight to their end state.
@@ -106,6 +126,11 @@ impl Motion {
             press: animate_bool(false, DUR_PRESS_MS, ease_out),
             panel: animate_bool(false, DUR_STATE_MS, ease_out),
             calm: animate_bool(false, DUR_STATE_MS, ease_in_out),
+            sheet: animate_bool(false, DUR_SHEET_MS, ease_out),
+            dropdown: animate_bool(false, DUR_DROPDOWN_MS, ease_out),
+            view: animate_bool(false, DUR_VIEW_MS, ease_out),
+            toast: animate_bool(false, DUR_TOAST_MS, ease_out),
+            chip: animate_bool(false, DUR_CHIP_MS, ease_out),
             progress: Animation::new(0.0)
                 .duration(Duration::from_millis(DUR_STATE_MS))
                 .easing(Easing::Custom(ease_in_out)),
@@ -143,6 +168,33 @@ impl Motion {
         go_f32(&mut self.progress, percent, now, self.reduce);
     }
 
+    pub fn set_sheet(&mut self, value: bool, now: Instant) {
+        go_bool(&mut self.sheet, value, now, self.reduce);
+    }
+
+    pub fn set_dropdown(&mut self, value: bool, now: Instant) {
+        go_bool(&mut self.dropdown, value, now, self.reduce);
+    }
+
+    /// Restarts the internal view transition from the beginning.
+    pub fn restart_view(&mut self, now: Instant) {
+        if self.reduce {
+            self.view = animate_bool(true, DUR_VIEW_MS, ease_out);
+            return;
+        }
+        let past = past_instant();
+        self.view.go_mut(false, past);
+        self.view.go_mut(true, now);
+    }
+
+    pub fn set_toast(&mut self, value: bool, now: Instant) {
+        go_bool(&mut self.toast, value, now, self.reduce);
+    }
+
+    pub fn set_chip(&mut self, value: bool, now: Instant) {
+        go_bool(&mut self.chip, value, now, self.reduce);
+    }
+
     /// Jumps every animation to its target state (tests and snapshots).
     #[cfg(test)]
     pub fn settle(&mut self) {
@@ -153,6 +205,11 @@ impl Motion {
             &mut self.press,
             &mut self.panel,
             &mut self.calm,
+            &mut self.sheet,
+            &mut self.dropdown,
+            &mut self.view,
+            &mut self.toast,
+            &mut self.chip,
         ] {
             let target = anim.value();
             anim.go_mut(!target, past);
@@ -173,6 +230,11 @@ impl Motion {
             || self.press.is_animating(now)
             || self.panel.is_animating(now)
             || self.calm.is_animating(now)
+            || self.sheet.is_animating(now)
+            || self.dropdown.is_animating(now)
+            || self.view.is_animating(now)
+            || self.toast.is_animating(now)
+            || self.chip.is_animating(now)
             || self.progress.is_animating(now)
     }
 }

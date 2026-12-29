@@ -2,7 +2,7 @@ use std::time::Instant;
 
 use iced::font::Weight;
 use iced::widget::{
-    Canvas, Space, button, column, container, mouse_area, row, stack, text, text_input,
+    Canvas, Space, Stack, button, column, container, mouse_area, row, stack, text, text_input,
 };
 use iced::{Background, Center, Element, Fill, Length, Padding, Theme};
 
@@ -53,16 +53,23 @@ pub fn view(state: &Launcher) -> Element<'_, Message> {
             .align_x(Center)
             .align_y(Center)
             .padding([0, 24]),
-        footer(state, chrome),
+        footer(state, chrome, now),
     ];
 
-    stack![
-        Canvas::new(DuskScene { appear }).width(Fill).height(Fill),
-        foreground,
-    ]
-    .width(Fill)
-    .height(Fill)
-    .into()
+    let mut layers: Vec<Element<'_, Message>> = vec![
+        Canvas::new(DuskScene { appear })
+            .width(Fill)
+            .height(Fill)
+            .into(),
+        foreground.into(),
+    ];
+    if state.profile_visible(now) {
+        layers.push(crate::profile_view::profile_layer(state, now));
+    }
+    if let Some(toast) = &state.profile.toast {
+        layers.push(crate::profile_view::toast_layer(state, toast, now));
+    }
+    Stack::with_children(layers).width(Fill).height(Fill).into()
 }
 
 fn risen(element: Element<'_, Message>, rise: f32) -> Element<'_, Message> {
@@ -117,36 +124,7 @@ fn title_bar(state: &Launcher, fade: f32) -> Element<'_, Message> {
 
 // ── Footer ───────────────────────────────────────────────────────────────────
 
-fn footer(state: &Launcher, fade: f32) -> Element<'_, Message> {
-    let can_switch = state.activity == Activity::Idle;
-    let (dot, label) = match &state.account {
-        Some(session) if session.user_type == launcraft_core::UserType::Msa => {
-            (styles::ACCENT, format!("{} · Microsoft", session.username))
-        }
-        Some(session) => (
-            styles::TEXT_SECONDARY,
-            format!("{} · sin conexión", session.username),
-        ),
-        None if state.activity == Activity::Restoring => {
-            (styles::TEXT_DIM, "Comprobando sesión…".to_owned())
-        }
-        None => (styles::TEXT_DIM, "sin cuenta".to_owned()),
-    };
-    let account_button = button(
-        row![
-            icons::status_dot(styles::fade(dot, fade), 7.0),
-            text(label)
-                .size(13)
-                .font(styles::sans(Weight::Medium))
-                .color(styles::fade(styles::TEXT_SECONDARY, fade)),
-        ]
-        .spacing(9)
-        .align_y(Center),
-    )
-    .on_press_maybe(can_switch.then_some(Message::ToggleAccount))
-    .padding([8, 12])
-    .style(styles::chip_button(fade));
-
+fn footer(state: &Launcher, fade: f32, now: Instant) -> Element<'_, Message> {
     let version = text(concat!("v", env!("CARGO_PKG_VERSION")))
         .size(11)
         .font(styles::mono(Weight::Medium))
@@ -173,11 +151,11 @@ fn footer(state: &Launcher, fade: f32) -> Element<'_, Message> {
 
     container(
         row![
-            account_button,
+            crate::profile_view::footer_chip(state, fade, now),
             Space::new().width(Fill),
             version,
             Space::new().width(10),
-            folder_button
+            folder_button,
         ]
         .align_y(Center),
     )
@@ -187,7 +165,6 @@ fn footer(state: &Launcher, fade: f32) -> Element<'_, Message> {
     .align_y(Center)
     .into()
 }
-
 // ── Hero action ──────────────────────────────────────────────────────────────
 
 fn surface_mode(state: &Launcher) -> SurfaceMode {

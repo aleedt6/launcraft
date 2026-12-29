@@ -164,11 +164,108 @@ impl TokenStore for MemoryTokenStore {
 pub struct SystemTokenStore;
 
 #[cfg(any(target_os = "linux", windows))]
+fn keyring_entry(user: &str) -> Result<keyring::Entry, AuthError> {
+    keyring::Entry::new(KEYRING_SERVICE, user)
+        .map_err(|error| AuthError::Keyring(error.to_string()))
+}
+
+#[cfg(any(target_os = "linux", windows))]
 impl SystemTokenStore {
     fn entry() -> Result<keyring::Entry, AuthError> {
-        keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER)
+        keyring_entry(KEYRING_USER)
+    }
+}
+
+/// Refresh token store scoped to one account: every Microsoft account keeps its
+/// own keyring entry (`microsoft-refresh-token:<account_id>`), so signing out,
+/// expiring or re-authenticating one account never touches the others.
+pub struct ScopedTokenStore {
+    user: String,
+}
+
+impl ScopedTokenStore {
+    pub fn new(account_id: &str) -> Self {
+        Self {
+            user: format!("{KEYRING_USER}:{account_id}"),
+        }
+    }
+}
+
+#[cfg(any(target_os = "linux", windows))]
+impl TokenStore for ScopedTokenStore {
+    fn load_refresh_token(&self) -> Result<Option<String>, AuthError> {
+        match keyring_entry(&self.user)?.get_password() {
+            Ok(token) => Ok(Some(token)),
+            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(error) => Err(AuthError::Keyring(error.to_string())),
+        }
+    }
+
+    fn save_refresh_token(&self, token: &str) -> Result<(), AuthError> {
+        keyring_entry(&self.user)?
+            .set_password(token)
             .map_err(|error| AuthError::Keyring(error.to_string()))
     }
+
+    fn clear_refresh_token(&self) -> Result<(), AuthError> {
+        match keyring_entry(&self.user)?.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(error) => Err(AuthError::Keyring(error.to_string())),
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "linux", windows)))]
+impl TokenStore for ScopedTokenStore {
+    fn load_refresh_token(&self) -> Result<Option<String>, AuthError> {
+        Err(AuthError::Keyring("unsupported platform".to_owned()))
+    }
+
+    fn save_refresh_token(&self, _token: &str) -> Result<(), AuthError> {
+        Err(AuthError::Keyring("unsupported platform".to_owned()))
+    }
+
+    fn clear_refresh_token(&self) -> Result<(), AuthError> {
+        Err(AuthError::Keyring("unsupported platform".to_owned()))
+    }
+}
+
+/// Stores a refresh token in the account's own keyring entry.
+pub fn store_scoped_refresh_token(account_id: &str, token: &str) -> Result<(), AuthError> {
+    ScopedTokenStore::new(account_id).save_refresh_token(token)
+}
+
+/// Removes the refresh token of one account (sign out); other accounts stay untouched.
+pub fn forget_scoped_refresh_token(account_id: &str) -> Result<(), AuthError> {
+    ScopedTokenStore::new(account_id).clear_refresh_token()
+}
+
+/// Copies a refresh token between two account entries (used when a re-authentication
+/// turns out to be a different Microsoft account) and clears the source entry.
+pub fn move_scoped_refresh_token(from_account: &str, to_account: &str) -> Result<bool, AuthError> {
+    let from = ScopedTokenStore::new(from_account);
+    let Some(token) = from.load_refresh_token()? else {
+        return Ok(false);
+    };
+    ScopedTokenStore::new(to_account).save_refresh_token(&token)?;
+    from.clear_refresh_token()?;
+    Ok(true)
+}
+
+/// Migrates the previous single-account refresh token into `account_id`'s entry.
+pub fn adopt_legacy_refresh_token(account_id: &str) -> Result<bool, AuthError> {
+    let legacy = SystemTokenStore;
+    let Some(token) = legacy.load_refresh_token()? else {
+        return Ok(false);
+    };
+    ScopedTokenStore::new(account_id).save_refresh_token(&token)?;
+    legacy.clear_refresh_token()?;
+    Ok(true)
+}
+
+/// Whether the previous single-account token is still waiting to be migrated.
+pub fn has_legacy_refresh_token() -> bool {
+    matches!(SystemTokenStore.load_refresh_token(), Ok(Some(_)))
 }
 
 #[cfg(any(target_os = "linux", windows))]
