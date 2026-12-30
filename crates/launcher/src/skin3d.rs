@@ -331,7 +331,10 @@ fn build_quads(request: &RenderRequest<'_>) -> Vec<Quad> {
             world.add(Vec3::new(0.0, pose.bob - pose.drop, 0.0))
         };
         // UV rectangles of the six faces, following the vanilla box unwrap.
+        // The second layer inflates the geometry, but its texture still lives
+        // in the original box-sized rectangles of the overlay region.
         let (u, v) = uv;
+        let (uw, uh, ud) = size;
         let faces: [([Vec3; 4], (f32, f32, f32, f32), f32); 6] = [
             (
                 [
@@ -340,7 +343,7 @@ fn build_quads(request: &RenderRequest<'_>) -> Vec<Quad> {
                     Vec3::new(half.x, -half.y, half.z),
                     Vec3::new(-half.x, -half.y, half.z),
                 ],
-                (u + d, v + d, w, h),
+                (u + ud, v + ud, uw, uh),
                 1.0,
             ),
             (
@@ -350,7 +353,7 @@ fn build_quads(request: &RenderRequest<'_>) -> Vec<Quad> {
                     Vec3::new(-half.x, -half.y, -half.z),
                     Vec3::new(half.x, -half.y, -half.z),
                 ],
-                (u + d + w + d, v + d, w, h),
+                (u + ud + uw + ud, v + ud, uw, uh),
                 0.80,
             ),
             (
@@ -360,7 +363,7 @@ fn build_quads(request: &RenderRequest<'_>) -> Vec<Quad> {
                     Vec3::new(-half.x, -half.y, half.z),
                     Vec3::new(-half.x, -half.y, -half.z),
                 ],
-                (u, v + d, d, h),
+                (u, v + ud, ud, uh),
                 0.88,
             ),
             (
@@ -370,7 +373,7 @@ fn build_quads(request: &RenderRequest<'_>) -> Vec<Quad> {
                     Vec3::new(half.x, -half.y, -half.z),
                     Vec3::new(half.x, -half.y, half.z),
                 ],
-                (u + d + w, v + d, d, h),
+                (u + ud + uw, v + ud, ud, uh),
                 0.96,
             ),
             (
@@ -380,7 +383,7 @@ fn build_quads(request: &RenderRequest<'_>) -> Vec<Quad> {
                     Vec3::new(half.x, half.y, half.z),
                     Vec3::new(-half.x, half.y, half.z),
                 ],
-                (u + d, v, w, d),
+                (u + ud, v, uw, ud),
                 1.08,
             ),
             (
@@ -390,7 +393,7 @@ fn build_quads(request: &RenderRequest<'_>) -> Vec<Quad> {
                     Vec3::new(half.x, -half.y, -half.z),
                     Vec3::new(-half.x, -half.y, -half.z),
                 ],
-                (u + d + w, v, w, d),
+                (u + ud + uw, v, uw, ud),
                 0.72,
             ),
         ];
@@ -905,5 +908,77 @@ mod tests {
         let classic_opaque = classic.pixels.chunks(4).filter(|px| px[3] > 200).count();
         let slim_opaque = slim.pixels.chunks(4).filter(|px| px[3] > 200).count();
         assert!(classic_opaque > slim_opaque);
+    }
+
+    #[test]
+    fn overlay_boxes_keep_the_original_uv_rectangles() {
+        let skin = SkinImage::default_skin(SkinModel::Slim);
+        let quads = build_quads(&RenderRequest {
+            skin: &skin,
+            model: SkinModel::Slim,
+            overlay: true,
+            camera: ViewerCamera::default(),
+            pose: ViewerPose::Idle,
+            time: 0.0,
+            glance_x: 0.0,
+            glance_y: 0.0,
+        });
+        let overlay: Vec<(f32, f32, f32, f32)> = quads
+            .iter()
+            .filter(|quad| quad.overlay)
+            .map(|quad| quad.uv)
+            .collect();
+        assert_eq!(overlay.len(), 36);
+        // Inflating the second layer must not shift or grow its UV rectangles:
+        // otherwise the hat's front face would sample the row below it (the
+        // sleeve) and paint a teal patch over the character's chin.
+        let expected = [
+            // Head second layer: hat (32, 0, 8, 8, 8).
+            (40.0, 8.0, 8.0, 8.0),
+            (56.0, 8.0, 8.0, 8.0),
+            (32.0, 8.0, 8.0, 8.0),
+            (48.0, 8.0, 8.0, 8.0),
+            (40.0, 0.0, 8.0, 8.0),
+            (48.0, 0.0, 8.0, 8.0),
+            // Body jacket (16, 32, 8, 12, 4).
+            (20.0, 36.0, 8.0, 12.0),
+            (32.0, 36.0, 8.0, 12.0),
+            (16.0, 36.0, 4.0, 12.0),
+            (28.0, 36.0, 4.0, 12.0),
+            (20.0, 32.0, 8.0, 4.0),
+            (28.0, 32.0, 8.0, 4.0),
+            // Right arm (40, 32, 3, 12, 4) and left arm (48, 48, 3, 12, 4).
+            (44.0, 36.0, 3.0, 12.0),
+            (51.0, 36.0, 3.0, 12.0),
+            (40.0, 36.0, 4.0, 12.0),
+            (47.0, 36.0, 4.0, 12.0),
+            (44.0, 32.0, 3.0, 4.0),
+            (47.0, 32.0, 3.0, 4.0),
+            (52.0, 52.0, 3.0, 12.0),
+            (59.0, 52.0, 3.0, 12.0),
+            (48.0, 52.0, 4.0, 12.0),
+            (55.0, 52.0, 4.0, 12.0),
+            (52.0, 48.0, 3.0, 4.0),
+            (55.0, 48.0, 3.0, 4.0),
+            // Right leg (0, 32, 4, 12, 4) and left leg (0, 48, 4, 12, 4).
+            (4.0, 36.0, 4.0, 12.0),
+            (12.0, 36.0, 4.0, 12.0),
+            (0.0, 36.0, 4.0, 12.0),
+            (8.0, 36.0, 4.0, 12.0),
+            (4.0, 32.0, 4.0, 4.0),
+            (8.0, 32.0, 4.0, 4.0),
+            (4.0, 52.0, 4.0, 12.0),
+            (12.0, 52.0, 4.0, 12.0),
+            (0.0, 52.0, 4.0, 12.0),
+            (8.0, 52.0, 4.0, 12.0),
+            (4.0, 48.0, 4.0, 4.0),
+            (8.0, 48.0, 4.0, 4.0),
+        ];
+        for uv in expected {
+            assert!(
+                overlay.contains(&uv),
+                "missing overlay face with UV rect {uv:?}"
+            );
+        }
     }
 }
